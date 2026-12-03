@@ -119,5 +119,8 @@ internal static class Strings
     internal static string AnnotationCustomColor => UiText.L("AnnotationCustomColor");
     internal static string AnnotationFill => UiText.L("AnnotationFill");
     internal static string EditorMoreTools => UiText.L("EditorMoreTools");
+    internal static string EditorMoreOptions => UiText.L("EditorMoreOptions");
+    internal static string EditorEnterKey => UiText.L("EditorEnterKey");
+    internal static string EditorOpacity => UiText.L("EditorOpacity");
     internal static string AnnotationDeleteHint => UiText.L("AnnotationDeleteHint");
 }

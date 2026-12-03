@@ -2,13 +2,55 @@
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using ShareX.HelpersLib;
+using ShareX.Roll.Localization;
 using TextDrawingInputBox = ShareX.ScreenCaptureLib.TextDrawingInputBox;
 
 namespace ShareX.Roll;
 
 internal static class DialogChrome
 {
-    internal static void ApplyFrame(Form form, CapturePalette palette, bool transparency, bool frameMaterialOnly = false)
+    internal static MenuButton CreateOptionsButton(ContextMenuStrip menu, CapturePalette palette)
+    {
+        MenuButton button = new()
+        {
+            Text = Strings.EditorMoreOptions, Menu = menu, AccessibleRole = AccessibleRole.ButtonMenu,
+            ForeColor = palette.Text, TextAlign = ContentAlignment.MiddleLeft, MenuGap = 4
+        };
+        StyleButton(button, palette);
+        button.PaintMenuArrow = (e, _) =>
+        {
+            float scale = button.DeviceDpi / 96f, x = button.Width - 18 * scale, y = button.Height / 2f;
+            if (ThemeIcons.TryDraw(e.Graphics, ThemeIcons.Centered(x, y, 13 * scale), palette.Style, "chevronDown", palette.Secondary)) return true;
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using Pen arrow = new(palette.Secondary, 1.5f * scale) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            e.Graphics.DrawLines(arrow, new PointF[] { new(x - 3 * scale, y - 1.5f * scale), new(x, y + 1.5f * scale), new(x + 3 * scale, y - 1.5f * scale) });
+            return true;
+        };
+        button.Click += (_, _) => { if (!menu.Visible) button.OpenMenu(); };
+        button.DpiChangedAfterParent += (_, _) => SizeOptionsButton(button);
+        return button;
+    }
+
+    internal static void SizeOptionsButton(MenuButton button)
+    {
+        using Graphics graphics = button.CreateGraphics();
+        int textWidth = TextRenderer.MeasureText(graphics, button.Text, button.Font, Size.Empty,
+            TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width;
+        button.Width = textWidth + (int)Math.Round((2 * ButtonSpacing.Horizontal + 22) * button.DeviceDpi / 96f);
+    }
+
+    internal static void StyleEditorPopup(ContextMenuStrip menu, Form owner, CapturePalette palette, bool transparency, bool compactText = false)
+    {
+        menu.Font = owner.Font;
+        menu.BackColor = palette.MenuSurface;
+        menu.ForeColor = palette.Text;
+        menu.DropShadowEnabled = false;
+        menu.Renderer = new EditorToolStripRenderer(menu, palette) { CompactMenuText = compactText };
+        _ = new EditorMenuBackdrop(menu, palette, palette.AllowsTransparency(transparency));
+    }
+
+    internal static void ApplyFrame(Form form, CapturePalette palette, bool transparency, bool frameMaterialOnly = false,
+        bool protectFirstFrame = false)
     {
         if (form.Text.StartsWith("ShareX", StringComparison.Ordinal)) form.Text = "SnapFlow" + form.Text[6..];
         form.BackColor = palette.Background;
@@ -17,14 +59,14 @@ internal static class DialogChrome
         form.StartPosition = FormStartPosition.CenterParent;
         form.ShowInTaskbar = false;
         bool clientMaterial = !frameMaterialOnly && !palette.IsWinUI && !palette.IsMetro;
-        WindowBackdrop? backdrop = clientMaterial ? new(form) : null;
+        WindowBackdrop? backdrop = clientMaterial || protectFirstFrame ? new(form, cloakUntilShown: protectFirstFrame) : null;
         void Apply()
         {
             NativeMethods.UseImmersiveDarkMode(form.Handle, palette.Background.GetBrightness() < .5);
             if (palette.HasShapedControls)
                 ApplyCaptionColors(form.Handle, palette);
             if (palette.IsMetro) ApplySquareCorners(form.Handle, square: true);
-            if (backdrop != null) backdrop.Apply(palette, transparency);
+            if (clientMaterial) backdrop!.Apply(palette, transparency);
             else if (transparency && !palette.IsWinUI && WindowBackdrop.IsSupported())
             {
                 // These dialogs paint their own client area and use the system material in the frame.
@@ -132,6 +174,12 @@ internal static class DialogChrome
             Rectangle label = button.ClientRectangle;
             TextFormatFlags labelFlags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
                 TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding;
+            if (button is MenuButton { TextAlign: ContentAlignment.MiddleLeft })
+            {
+                label.Inflate(-(int)Math.Round(ButtonSpacing.Horizontal * s), 0);
+                label.Width = Math.Max(0, label.Width - (int)Math.Round(20 * s));
+                labelFlags = (labelFlags & ~TextFormatFlags.HorizontalCenter) | TextFormatFlags.Left;
+            }
             if (button.Image is { } image)
             {
                 int size = (int)Math.Round((tile ? 20 : 16) * s);

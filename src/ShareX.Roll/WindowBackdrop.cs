@@ -21,7 +21,7 @@ internal sealed class WindowBackdrop : IDisposable
     private readonly ConditionalWeakTable<Bitmap, BackdropSnapshot> snapshots = new();
     private readonly Dictionary<PageTransition, TransitionMaterial> transitions = new();
     private CapturePalette palette = CapturePalette.Light;
-    private bool disposed;
+    private bool disposed, awaitingFirstShow;
     private bool enabled = true;
     private bool applied, extended;
     internal bool IsActive { get; private set; }
@@ -67,12 +67,23 @@ internal sealed class WindowBackdrop : IDisposable
             material.After = snapshot;
     }
 
-    internal WindowBackdrop(Form form, Func<Rectangle>? opaqueBounds = null)
+    internal WindowBackdrop(Form form, Func<Rectangle>? opaqueBounds = null, bool cloakUntilShown = false)
     {
         this.form = form;
         this.opaqueBounds = opaqueBounds;
+        // Some modal WinForms controls paint while their Load handler is still arranging children.
+        // Keep the native dialog covered until its first complete client frame can be presented.
+        awaitingFirstShow = cloakUntilShown;
+        if (awaitingFirstShow) form.Shown += PresentFirstShow;
         Observe(form);
         form.Disposed += FormDisposed;
+    }
+
+    private void PresentFirstShow(object? sender, EventArgs e)
+    {
+        form.Shown -= PresentFirstShow;
+        awaitingFirstShow = false;
+        if (windows.TryGetValue(form, out PaintWindow? window)) window.PresentShow();
     }
 
     internal void Apply(CapturePalette value, bool enabled = true)
@@ -202,6 +213,7 @@ internal sealed class WindowBackdrop : IDisposable
     {
         if (disposed) return;
         disposed = true;
+        form.Shown -= PresentFirstShow;
         form.Disposed -= FormDisposed;
         Forget(form);
         // Disposed children can already have been detached from the form.
@@ -245,10 +257,43 @@ internal sealed class WindowBackdrop : IDisposable
             }
             control.HandleCreated += HandleCreated;
             control.HandleDestroyed += HandleDestroyed;
-            if (control.IsHandleCreated) AssignHandle(control.Handle);
+            if (control.IsHandleCreated) Attach();
         }
 
-        private void HandleCreated(object? sender, EventArgs e) => AssignHandle(control.Handle);
+        private void HandleCreated(object? sender, EventArgs e) => Attach();
+
+        private void Attach()
+        {
+            AssignHandle(control.Handle);
+            if (control == owner.form && owner.awaitingFirstShow) CloakForShow();
+        }
+
+        private void CloakForShow()
+        {
+            int cloak = 1;
+            cloakedForShow = NativeMethods.DwmSetWindowAttribute(Handle, 13, ref cloak, sizeof(int)) >= 0;
+        }
+
+        private void ReleaseShowCloak()
+        {
+            if (!cloakedForShow || Handle == IntPtr.Zero) return;
+            int cloak = 0;
+            NativeMethods.DwmSetWindowAttribute(Handle, 13, ref cloak, sizeof(int));
+            cloakedForShow = false;
+        }
+
+        internal void PresentShow()
+        {
+            try { PaintForShow(); }
+            finally { ReleaseShowCloak(); }
+        }
+
+        private void PaintForShow()
+        {
+            if (Handle == IntPtr.Zero) return;
+            RedrawWindow(Handle, 0, 0, 0x0001 | 0x0004 | 0x0080 | 0x0100 | 0x0400);
+            GdiFlush();
+        }
         private void PixelsChanged(object? sender, EventArgs e) => pixelsDirty = true;
         private void PixelsInvalidated(object? sender, InvalidateEventArgs e) => pixelsDirty = true;
         private void HandleDestroyed(object? sender, EventArgs e)
@@ -261,7 +306,7 @@ internal sealed class WindowBackdrop : IDisposable
 
         protected override void WndProc(ref Message message)
         {
-            if (control == owner.form && message.Msg == 0x46 &&
+            if (control == owner.form && !cloakedForShow && message.Msg == 0x46 &&
                 (Marshal.PtrToStructure<WindowPosition>(message.LParam).Flags & 0x40) != 0 &&
                 !NativeMethods.IsWindowVisible(Handle)) // SWP_SHOWWINDOW on a genuinely hidden window.
             {
@@ -269,26 +314,19 @@ internal sealed class WindowBackdrop : IDisposable
                 // surfaces can finish without exposing their unpainted pixels on screen.
                 // Minimize can also carry SWP_SHOWWINDOW, then lose it in WM_WINDOWPOSCHANGED.
                 // Cloaking an already visible window here would hide it from the Shell indefinitely.
-                int cloak = 1;
-                cloakedForShow = NativeMethods.DwmSetWindowAttribute(Handle, 13, ref cloak, sizeof(int)) >= 0;
+                CloakForShow();
             }
-            if (control == owner.form && message.Msg == 0x47 &&
+            if (control == owner.form && !owner.awaitingFirstShow && message.Msg == 0x47 &&
                 (cloakedForShow || (Marshal.PtrToStructure<WindowPosition>(message.LParam).Flags & 0x40) != 0))
             {
                 try
                 {
                     base.WndProc(ref message);
-                    RedrawWindow(message.HWnd, 0, 0, 0x0001 | 0x0004 | 0x0080 | 0x0100 | 0x0400);
-                    GdiFlush();
+                    PaintForShow();
                 }
                 finally
                 {
-                    if (cloakedForShow)
-                    {
-                        int cloak = 0;
-                        NativeMethods.DwmSetWindowAttribute(Handle, 13, ref cloak, sizeof(int));
-                        cloakedForShow = false;
-                    }
+                    ReleaseShowCloak();
                 }
                 return;
             }
@@ -475,6 +513,7 @@ internal sealed class WindowBackdrop : IDisposable
                 control.BackColorChanged -= PixelsChanged; control.ForeColorChanged -= PixelsChanged;
                 control.EnabledChanged -= PixelsChanged;
             }
+            ReleaseShowCloak();
             ReleaseHandle();
             ReleaseSurface();
         }

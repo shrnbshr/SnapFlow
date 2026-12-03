@@ -39,12 +39,14 @@ namespace ShareX.HelpersLib
         public bool ShowMenuUnderCursor { get; set; }
 
         internal Func<PaintEventArgs, Rectangle, bool> PaintMenuArrow { get; set; }
+        internal int MenuGap { get; set; }
+        internal bool AlignMenuRight { get; set; }
 
         public void OpenMenu()
         {
             if (Menu != null)
             {
-                OpenMenu(new Point(0, Height));
+                OpenMenu(new Point(AlignMenuRight ? Width : 0, Height + (int)Math.Round(MenuGap * DeviceDpi / 96f)));
             }
         }
 
@@ -52,7 +54,8 @@ namespace ShareX.HelpersLib
         {
             if (Menu != null)
             {
-                Menu.Show(this, menuPosition);
+                if (AlignMenuRight) Menu.Show(this, menuPosition, ToolStripDropDownDirection.BelowLeft);
+                else Menu.Show(this, menuPosition);
             }
         }
 

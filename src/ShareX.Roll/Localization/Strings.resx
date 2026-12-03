@@ -305,4 +305,7 @@ Esc to cancel</value>
   <data name="EditorCloseHeading" xml:space="preserve"><value>Save changes?</value></data>
   <data name="EditorCloseDetail" xml:space="preserve"><value>Unsaved changes to this screenshot will be lost when you close the editor.</value></data>
   <data name="EditorCloseDiscard" xml:space="preserve"><value>Don’t save</value></data>
+  <data name="EditorMoreOptions" xml:space="preserve"><value>More options</value></data>
+  <data name="EditorEnterKey" xml:space="preserve"><value>Enter inserts a new line</value></data>
+  <data name="EditorOpacity" xml:space="preserve"><value>Opacity</value></data>
 </root>

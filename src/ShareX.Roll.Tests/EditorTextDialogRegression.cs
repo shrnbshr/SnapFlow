@@ -27,6 +27,37 @@ internal static class EditorTextDialogRegression
     private static bool IsSurface(Color value, CapturePalette palette) =>
         SameColor(value, palette.Surface) || SameColor(value, palette.Canvas) || SameColor(value, palette.Background);
 
+    private static void CaptureDialog(Form dialog, string name)
+    {
+        if (dialog.DeviceDpi == 96)
+        {
+            EditorRegression.Capture(dialog, name);
+            return;
+        }
+
+        using Bitmap image = new(dialog.Width, dialog.Height);
+        using Graphics graphics = Graphics.FromImage(image);
+        graphics.CopyFromScreen(dialog.Location, Point.Empty, dialog.Size);
+        image.Save($"artifacts/image-editor/{name}-{dialog.DeviceDpi}.png", ImageFormat.Png);
+    }
+
+    private static void CapturePopup(Form dialog, ContextMenuStrip menu, string name, ContextMenuStrip? parent = null)
+    {
+        Check(menu.Visible && (parent == null || parent.Visible), "popup remains open for the screenshot");
+        parent?.Update();
+        menu.Update();
+        DwmFlush();
+        nint previous = SetThreadDpiAwarenessContext(-4);
+        try
+        {
+            Rectangle bounds = Rectangle.Union(NativeMethods.GetWindowRect(dialog.Handle), NativeMethods.GetWindowRect(menu.Handle));
+            if (parent != null) bounds = Rectangle.Union(bounds, NativeMethods.GetWindowRect(parent.Handle));
+            using Bitmap image = new Screenshot { RemoveOutsideScreenArea = false }.CaptureRectangle(bounds);
+            image.Save($"artifacts/image-editor/text-dialog-menu-{name}-{dialog.DeviceDpi}.png", ImageFormat.Png);
+        }
+        finally { if (previous != 0) SetThreadDpiAwarenessContext(previous); }
+    }
+
     [DllImport("user32.dll")]
     private static extern bool LogicalToPhysicalPointForPerMonitorDPI(nint window, ref Point point);
     [DllImport("user32.dll")]
@@ -95,7 +126,8 @@ internal static class EditorTextDialogRegression
             {
                 palette.ApplyLibraryTheme();
                 using Bitmap source = new(600, 400);
-                using RegionCaptureForm editor = ScreenshotEditor.Create(source, palette);
+                bool transparency = name != "winui-light";
+                using RegionCaptureForm editor = ScreenshotEditor.Create(source, palette, new() { TransparencyEnabled = transparency });
                 editor.TopMost = true;
                 editor.Show(main);
                 try
@@ -125,7 +157,7 @@ internal static class EditorTextDialogRegression
                         TextBox input = Find<TextBox>(dialog, "txtInput");
                         Check(dialog.Owner == editor && dialog.Text.StartsWith("SnapFlow", StringComparison.Ordinal) &&
                             (dialog.ActiveControl == input || input.Focused), context + ": editor owns the modal and the text field has initial focus");
-                        if (palette.UsesFilledActions) await VerifyLiveInput(input, annotation, context);
+                        if (palette.UsesFilledActions) await VerifyLiveInput(input, palette.Text, context);
                         Color dialogSurface = palette.IsMaterial ? palette.Surface : palette.Background;
                         Check(SameColor(dialog.BackColor, dialogSurface) && SameColor(dialog.ForeColor, palette.Text),
                             context + ": dialog has the editor's background and text colors");
@@ -158,17 +190,29 @@ internal static class EditorTextDialogRegression
                             .All(control => tools.ClientRectangle.Contains(control.Bounds)), context + ": toolbar keeps all visible controls within its bounds");
                         Button ok = Find<Button>(dialog, "btnOK");
                         Button cancel = Find<Button>(dialog, "btnCancel");
+                        MenuButton more = Find<MenuButton>(dialog, "textMoreOptions");
+                        ContextMenuStrip options = more.Menu;
+                        ToolStripMenuItem enter = (ToolStripMenuItem)options.Items["textEnterKeyMenu"]!;
+                        Button vertical = Find<Button>(dialog, "btnAlignmentVertical");
+                        Check(!options.Visible && !vertical.Visible && !Find<Button>(dialog, "btnSwapEnterKey").Visible && !Find<Label>(dialog, "lblFont").Visible,
+                            context + ": secondary actions and duplicate labels stay out of the compact editor");
                         Rectangle textBounds = ClientBounds(dialog, input);
                         Rectangle tipBounds = ClientBounds(dialog, tip);
                         Check(textBounds.Top >= ClientBounds(dialog, tools).Bottom && textBounds.Bottom <= ClientBounds(dialog, ok).Top &&
                             !tipBounds.IntersectsWith(ClientBounds(dialog, ok)) && !tipBounds.IntersectsWith(ClientBounds(dialog, cancel)),
                             context + ": toolbar, preview, key hint and actions fit without overlap");
 
-                        double contrast = (Math.Max(Luminance(annotation), Luminance(input.BackColor)) + .05) /
-                            (Math.Min(Luminance(annotation), Luminance(input.BackColor)) + .05);
-                        Check(SameColor(input.ForeColor, annotation) && contrast >= 4.5,
-                            context + ": alternate preview surface keeps the selected annotation color legible");
-                        Find<ColorButton>(dialog, "btnTextColor").Color = palette.Text;
+                        double contrast = (Math.Max(Luminance(input.ForeColor), Luminance(input.BackColor)) + .05) /
+                            (Math.Min(Luminance(input.ForeColor), Luminance(input.BackColor)) + .05);
+                        ColorButton swatch = Find<ColorButton>(dialog, "btnTextColor");
+                        Check(SameColor(input.BackColor, palette.Surface) && SameColor(input.ForeColor, palette.Text) &&
+                            SameColor(swatch.Color, annotation) && contrast >= 4.5,
+                            context + ": low contrast colors use readable editing ink without changing the annotation or surface");
+                        Color strongInk = dark ? Color.White : Color.Black;
+                        swatch.Color = strongInk;
+                        Check(SameColor(input.ForeColor, strongInk) && SameColor(input.BackColor, palette.Surface),
+                            context + ": readable annotation color previews on the same themed surface");
+                        swatch.Color = palette.Text;
                         CheckBox bold = Find<CheckBox>(dialog, "cbBold");
                         bold.Checked = true;
                         size.Value = 24;
@@ -185,6 +229,22 @@ internal static class EditorTextDialogRegression
                             Check(SameColor(selected.GetPixel(bold.Width / 2, bold.Height / 5), palette.Tint),
                                 context + ": bold button uses the themed selected fill");
                         }
+                        more.PerformClick();
+                        Check(options.Visible && enter.Visible && !vertical.Visible && ClientBounds(dialog, input) == textBounds &&
+                            NativeWindow.FromHandle(options.Handle) is EditorMenuBackdrop backdrop &&
+                            backdrop.IsActive == (palette.AllowsTransparency(transparency) && WindowBackdrop.IsSupported()),
+                            context + ": a separate popup follows the theme's blur policy and leaves the text area in place");
+                        CapturePopup(dialog, options, name);
+                        int edge = options.Items[0].Bounds.Left;
+                        Check(!options.ShowImageMargin && !options.ShowCheckMargin && edge <= 8 * dialog.DeviceDpi / 96,
+                            context + $": compact popup without an icon gutter (first row offset={edge}, padding={options.Padding})");
+                        string originalTip = tip.Text;
+                        bool wasChecked = enter.Checked;
+                        enter.PerformClick();
+                        Check(tip.Text != originalTip && enter.Checked != wasChecked && enter.AccessibleDescription == tip.Text,
+                            context + ": Enter behavior remains adjustable and announces its current shortcut");
+                        enter.PerformClick();
+                        options.Close();
                         foreach ((string menuName, string buttonName) in new[]
                         {
                             ("cmsAlignmentHorizontal", "btnAlignmentHorizontal"),
@@ -193,33 +253,41 @@ internal static class EditorTextDialogRegression
                         })
                         {
                             ContextMenuStrip menu = Field<ContextMenuStrip>(dialog, menuName);
-                            Button button = Find<Button>(dialog, buttonName);
-                            button.PerformClick();
+                            if (buttonName == "btnAlignmentHorizontal") Find<Button>(dialog, buttonName).PerformClick();
+                            else
+                            {
+                                more.PerformClick();
+                                ((ToolStripMenuItem)options.Items[buttonName + "Menu"]!).ShowDropDown();
+                            }
                             try
                             {
-                                Color surface = palette.UsesFilledActions ? palette.RaisedSurface : palette.Surface;
-                                Check(menu.Visible && menu.RenderMode == ToolStripRenderMode.Custom && SameColor(menu.BackColor, surface),
+                                Check(menu.Visible && menu.Renderer is EditorToolStripRenderer && SameColor(menu.BackColor, palette.MenuSurface),
                                     context + ": " + menuName + " opens with the editor's palette");
-                                if (palette.UsesFilledActions)
+                                if (buttonName == "btnAlignmentVertical")
                                 {
-                                    Check(menu.Region != null, context + ": " + menuName + " uses the style's popup geometry");
+                                    EditorToolStripRenderer renderer = (EditorToolStripRenderer)menu.Renderer;
+                                    using Graphics graphics = dialog.CreateGraphics();
+                                    int Scale(int value) => (int)Math.Round(value * dialog.DeviceDpi / 96f);
+                                    Check(!menu.ShowImageMargin && !menu.ShowCheckMargin &&
+                                        renderer.CompactMenuLeading - renderer.CompactMenuTrailing == 26 &&
+                                        renderer.CompactMenuTrailing == ButtonSpacing.Horizontal &&
+                                        menu.Items.Cast<ToolStripItem>().Where(item => item.Available).All(item =>
+                                            item.Image != null && menu.ClientRectangle.Contains(item.Bounds) &&
+                                            item.Width - Scale(renderer.CompactMenuLeading) - Scale(renderer.CompactMenuTrailing) >=
+                                            TextRenderer.MeasureText(graphics, item.Text, menu.Font, Size.Empty,
+                                                TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width),
+                                        context + ": the alignment submenu fits the icons, labels and padding");
+                                    if (name is "default-light" or "default-dark")
+                                        CapturePopup(dialog, menu, "vertical-" + name, options);
                                 }
                             }
-                            finally { menu.Close(); }
+                            finally { menu.Close(); options.Close(); }
                         }
                         input.Focus();
                         input.SelectionStart = input.TextLength;
                         input.SelectionLength = 0;
                         await Task.Delay(50);
-                        if (dialog.DeviceDpi == 96)
-                            EditorRegression.Capture(dialog, "text-dialog-" + name);
-                        else
-                        {
-                            using Bitmap image = new(dialog.Width, dialog.Height);
-                            using Graphics graphics = Graphics.FromImage(image);
-                            graphics.CopyFromScreen(dialog.Location, Point.Empty, dialog.Size);
-                            image.Save($"artifacts/image-editor/text-dialog-{name}-{dialog.DeviceDpi}.png", ImageFormat.Png);
-                        }
+                        CaptureDialog(dialog, "text-dialog-" + name);
                         ok.PerformClick();
                     });
                     Check(shape.Text == sample && shape.TextOptions.Bold && shape.TextOptions.Size == 24 &&

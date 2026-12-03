@@ -305,4 +305,7 @@
   <data name="EditorCloseHeading" xml:space="preserve"><value>儲存修改？</value></data>
   <data name="EditorCloseDetail" xml:space="preserve"><value>關閉編輯器後，這張擷取畫面未儲存的修改將會遺失。</value></data>
   <data name="EditorCloseDiscard" xml:space="preserve"><value>不儲存</value></data>
+  <data name="EditorMoreOptions" xml:space="preserve"><value>更多選項</value></data>
+  <data name="EditorEnterKey" xml:space="preserve"><value>Enter 鍵換行</value></data>
+  <data name="EditorOpacity" xml:space="preserve"><value>不透明度</value></data>
 </root>

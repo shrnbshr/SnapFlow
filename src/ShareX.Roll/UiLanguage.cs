@@ -1,5 +1,4 @@
 // GPL-3.0-or-later. UI language selection only; regional formats and capture code are unchanged.
-using Newtonsoft.Json;
 using System.Globalization;
 using System.Runtime.InteropServices;
 
@@ -62,14 +61,12 @@ internal static class UiLanguage
         CultureInfo.CurrentUICulture = Culture;
     }
 
-    internal static void Initialize(string preferencesPath)
+    internal static (ApplicationPreferences Preferences, Exception? Error) Initialize(string preferencesPath)
     {
-        LanguageMode mode = LanguageMode.System;
-        try { mode = ApplicationPreferences.Load(preferencesPath).Language; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
-            // MainForm reports the read failure after the UI has been initialized.
-        }
-        Apply(mode);
+        // Invalid preferences also need localized validation messages.
+        Apply(LanguageMode.System);
+        var startup = ApplicationPreferences.LoadForStartup(preferencesPath);
+        if (startup.Preferences.Language != LanguageMode.System) Apply(startup.Preferences.Language);
+        return startup;
     }
 }

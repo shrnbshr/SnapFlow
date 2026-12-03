@@ -14,6 +14,8 @@ internal sealed record CaptureShortcut(string Kind, string TitleKey, Keys ModeKe
 
 internal sealed class ApplicationPreferences
 {
+    internal static string DefaultPath { get; } = Path.Combine(AppContext.BaseDirectory, "SnapFlow.preferences.json");
+
     internal static readonly CaptureShortcut[] Actions =
     [
         new("region", "Region", Keys.A),
@@ -75,6 +77,15 @@ internal sealed class ApplicationPreferences
             else if (!IsSupported(keys)) throw new JsonException(action.Title + L("InvalidShortcutSuffix"));
         }
         return value;
+    }
+
+    internal static (ApplicationPreferences Preferences, Exception? Error) LoadForStartup(string path)
+    {
+        try { return (Load(path), null); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return (new ApplicationPreferences(), ex);
+        }
     }
 
     internal void Save(string path)

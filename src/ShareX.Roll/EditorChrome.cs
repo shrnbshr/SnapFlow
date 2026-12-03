@@ -240,6 +240,9 @@ internal static class EditorChrome
 internal sealed class EditorToolStripRenderer : ToolStripProfessionalRenderer
 {
     internal bool PaintingCoverage { get; set; }
+    internal bool CompactMenuText { get; init; }
+    internal int CompactMenuLeading { get; set; } = ButtonSpacing.Horizontal;
+    internal int CompactMenuTrailing { get; set; } = ButtonSpacing.Horizontal + 18;
     internal bool PaintingShadows { get; set; } = true;
     private bool keyboardNavigation;
     private sealed class InputFeedback(Action<bool> changed) : IMessageFilter
@@ -384,7 +387,13 @@ internal sealed class EditorToolStripRenderer : ToolStripProfessionalRenderer
     }
     protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e) => Background(e);
     protected override void OnRenderDropDownButtonBackground(ToolStripItemRenderEventArgs e) => Background(e);
-    protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e) => Background(e);
+    protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+    {
+        Background(e);
+        // WinForms skips its image pass when the native image margin is hidden.
+        if (CompactMenuText && e.Item.Image is { } image)
+            PaintEditorItemImage(new ToolStripItemImageRenderEventArgs(e.Graphics, e.Item, image, Rectangle.Empty));
+    }
     protected override void OnRenderSplitButtonBackground(ToolStripItemRenderEventArgs e) => Background(e);
     protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e) { }
 
@@ -466,7 +475,7 @@ internal sealed class EditorToolStripRenderer : ToolStripProfessionalRenderer
             using SolidBrush accent = new(PaintingCoverage ? Color.Black : Mix(fill, palette.Accent, selected));
             e.Graphics.FillPath(accent, line);
         }
-        if (menu && item is ToolStripMenuItem { Checked: true, Tag: Color })
+        if (menu && item is ToolStripMenuItem { Checked: true } && (CompactMenuText || item.Tag is Color))
             CheckMark(e.Graphics, item, EditorMenuLayout.AccessoryBounds(item, e.ToolStrip!.DeviceDpi), dpi);
         bool keyboardFocus = !menu && keyboardNavigation && item.Selected && e.ToolStrip is { ContainsFocus: true, IsHandleCreated: true } strip &&
             (NativeMethods.SendMessage(strip.Handle, (uint)WindowsMessages.QUERYUISTATE, IntPtr.Zero, IntPtr.Zero).ToInt64() & 1) == 0;
@@ -509,7 +518,13 @@ internal sealed class EditorToolStripRenderer : ToolStripProfessionalRenderer
         {
             bool shortcut = EditorMenuLayout.ShortcutText(e.Item).Length > 0 && e.Text != e.Item.Text;
             bool rtl = e.Item.RightToLeft == RightToLeft.Yes;
-            textBounds = EditorMenuLayout.TextBounds(e.Item, e.TextFont ?? e.Item.Font, menu.DeviceDpi, shortcut);
+            if (CompactMenuText)
+            {
+                int leading = (int)Math.Round(CompactMenuLeading * menu.DeviceDpi / 96f);
+                int trailing = (int)Math.Round(CompactMenuTrailing * menu.DeviceDpi / 96f);
+                textBounds = new(rtl ? trailing : leading, 0, Math.Max(0, e.Item.Width - leading - trailing), e.Item.Height);
+            }
+            else textBounds = EditorMenuLayout.TextBounds(e.Item, e.TextFont ?? e.Item.Font, menu.DeviceDpi, shortcut);
             e.TextFormat &= ~(TextFormatFlags.HorizontalCenter | TextFormatFlags.Right | TextFormatFlags.Bottom);
             e.TextFormat |= TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
                 (shortcut != rtl ? TextFormatFlags.Right : TextFormatFlags.Left);
@@ -540,7 +555,7 @@ internal sealed class EditorToolStripRenderer : ToolStripProfessionalRenderer
     protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
     {
         // Color rows keep their swatch and draw the selected mark in the trailing accessory column.
-        if (e.Item.Tag is Color) return;
+        if (CompactMenuText || e.Item.Tag is Color) return;
         float dpi = (e.ToolStrip?.DeviceDpi ?? 96) / 96f;
         Rectangle rect = e.Item.GetCurrentParent()?.IsDropDown == true
             ? EditorMenuLayout.IconBounds(e.Item, e.ToolStrip!.DeviceDpi)
@@ -556,6 +571,11 @@ internal sealed class EditorToolStripRenderer : ToolStripProfessionalRenderer
         graphics.DrawLines(pen, [new PointF(x - 5 * dpi, y), new(x - 1 * dpi, y + 4 * dpi), new(x + 6 * dpi, y - 4 * dpi)]);
     }
     protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e)
+    {
+        if (!CompactMenuText) PaintEditorItemImage(e);
+    }
+
+    private void PaintEditorItemImage(ToolStripItemImageRenderEventArgs e)
     {
         if (IsTextAction(e.Item)) return;
         Rectangle imageBounds = e.ImageRectangle;

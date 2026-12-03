@@ -30,6 +30,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -115,6 +116,7 @@ namespace ShareX.ScreenCaptureLib
 
         private InputManager InputManager => ShapeManager.InputManager;
         private TextureBrush backgroundBrush, backgroundHighlightBrush;
+        private Bitmap editorBackground;
         private GraphicsPath regionFillPath, regionDrawPath;
         private Pen borderPen, borderDotPen, borderDotStaticPen, textOuterBorderPen, textInnerBorderPen, markerPen, canvasBorderPen;
         private Brush textBrush, textShadowBrush, textBackgroundBrush;
@@ -403,6 +405,7 @@ namespace ShareX.ScreenCaptureLib
             Canvas?.Dispose();
             backgroundBrush?.Dispose();
             backgroundHighlightBrush?.Dispose();
+            editorBackground?.Dispose();
 
             Canvas = canvas;
 
@@ -411,33 +414,7 @@ namespace ShareX.ScreenCaptureLib
                 UpdateTitle();
 
                 CanvasRectangle = new RectangleF(CanvasRectangle.X, CanvasRectangle.Y, Canvas.Width, Canvas.Height);
-
-                using (Bitmap background = new Bitmap(Canvas.Width, Canvas.Height))
-                using (Graphics g = Graphics.FromImage(background))
-                {
-                    Rectangle sourceRect = new Rectangle(0, 0, Canvas.Width, Canvas.Height);
-
-                    if (ShareXResources.Theme.CheckerSize > 0)
-                    {
-                        using (Bitmap checkers = ImageHelpers.DrawCheckers(Canvas.Width, Canvas.Height, ShareXResources.Theme.CheckerSize,
-                            ShareXResources.Theme.CheckerColor, ShareXResources.Theme.CheckerColor2))
-                        {
-                            g.DrawImage(checkers, sourceRect);
-                        }
-                    }
-                    else
-                    {
-                        using (Brush canvasBrush = new SolidBrush(ShareXResources.Theme.CheckerColor))
-                        {
-                            g.FillRectangle(canvasBrush, sourceRect);
-                        }
-                    }
-
-                    g.DrawImage(Canvas, sourceRect);
-
-                    backgroundBrush = new TextureBrush(background) { WrapMode = WrapMode.Clamp };
-                    backgroundBrush.TranslateTransform(CanvasRectangle.X, CanvasRectangle.Y);
-                }
+                editorBackground = ComposeEditorBackground();
 
                 if (centerCanvas)
                 {
@@ -464,6 +441,54 @@ namespace ShareX.ScreenCaptureLib
             else
             {
                 backgroundBrush = new TextureBrush(Canvas) { WrapMode = WrapMode.Clamp };
+            }
+        }
+
+        private Bitmap ComposeEditorBackground()
+        {
+            ShareXTheme theme = ShareXResources.Theme;
+            int size = theme.CheckerSize;
+            bool opaque = theme.CheckerColor.A == 255 && (size <= 0 || theme.CheckerColor2.A == 255);
+            Bitmap background = new Bitmap(Canvas.Width, Canvas.Height,
+                opaque ? PixelFormat.Format32bppPArgb : PixelFormat.Format32bppArgb);
+            Bitmap result = null;
+            try
+            {
+                Rectangle bounds = new Rectangle(0, 0, background.Width, background.Height);
+                using (Graphics graphics = Graphics.FromImage(background))
+                {
+                    if (size <= 0)
+                    {
+                        using Brush solid = new SolidBrush(theme.CheckerColor);
+                        graphics.FillRectangle(solid, bounds);
+                    }
+                    else if (opaque)
+                    {
+                        using Bitmap tile = ImageHelpers.CreateCheckerPattern(size, size, theme.CheckerColor, theme.CheckerColor2);
+                        using TextureBrush checkers = new TextureBrush(tile, WrapMode.Tile);
+                        graphics.FillRectangle(checkers, bounds);
+                    }
+                    else
+                    {
+                        // Preserve the existing alpha rounding for translucent checker themes.
+                        using Bitmap checkers = ImageHelpers.DrawCheckers(bounds.Width, bounds.Height, size, theme.CheckerColor, theme.CheckerColor2);
+                        graphics.DrawImage(checkers, bounds);
+                    }
+
+                    graphics.DrawImage(Canvas, bounds);
+                }
+
+                if (opaque) result = background;
+                else
+                {
+                    using TextureBrush texture = new TextureBrush(background, WrapMode.Clamp);
+                    result = (Bitmap)texture.Image;
+                }
+                return result;
+            }
+            finally
+            {
+                if (result != background) background.Dispose();
             }
         }
 
@@ -996,7 +1021,9 @@ namespace ShareX.ScreenCaptureLib
             using (GraphicsQualityManager quality = new GraphicsQualityManager(g, false))
             {
                 g.CompositingMode = CompositingMode.SourceCopy;
-                g.DrawImage(backgroundBrush.Image, CanvasRectangle);
+                // TextureBrush.Image extracts a new image on each paint. The editor can
+                // draw its composed bitmap directly at the current pan and zoom.
+                g.DrawImage(IsEditorMode ? editorBackground : backgroundBrush.Image, CanvasRectangle);
                 g.CompositingMode = CompositingMode.SourceOver;
             }
         }
@@ -1803,6 +1830,7 @@ namespace ShareX.ScreenCaptureLib
             ShapeManager?.Dispose();
             backgroundBrush?.Dispose();
             backgroundHighlightBrush?.Dispose();
+            editorBackground?.Dispose();
             borderPen?.Dispose();
             borderDotPen?.Dispose();
             borderDotStaticPen?.Dispose();

@@ -21,19 +21,24 @@ public sealed partial class MainForm : HotkeyForm
     private Bitmap? result;
     private bool busy;
 
-    public MainForm()
+    public MainForm() : this(ApplicationPreferences.LoadForStartup(ApplicationPreferences.DefaultPath))
     {
+    }
+
+    internal MainForm((ApplicationPreferences Preferences, Exception? Error) startup)
+    {
+        preferences = startup.Preferences;
+        if (startup.Error is { } error)
+            preferencesWarning = L("PreferencesReadFailed") + error.Message;
         SuspendLayout();
         Text = "SnapFlow";
         Name = "MainForm";
-        Icon = ShareXResources.Icon;
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(800, 580);
         MinimumSize = new Size(700, 580);
         StartPosition = FormStartPosition.CenterScreen;
         scrollOptions = LoadOptions(); // No overrides: use the released version's defaults.
-        LoadPreferences();
         Load += (_, _) => RegisterCaptureHotkeys();
 
         InitializeAppearance();

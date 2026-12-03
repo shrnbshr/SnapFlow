@@ -5,10 +5,68 @@ using ShareX.ScreenCaptureLib;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 
 internal static class OwnedDialogRegression
 {
     private const BindingFlags Members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WindowPosition
+    {
+        public nint Window, After;
+        public int X, Y, Width, Height;
+        public uint Flags;
+    }
+
+    private sealed class PickerOpening : NativeWindow, IDisposable
+    {
+        private static readonly EventInfo Opening = typeof(ShareXResources).GetEvent("OwnedDialogOpening", BindingFlags.Static | BindingFlags.NonPublic)!;
+        private readonly Action<Form, Form> observe;
+        private ColorPickerForm? picker;
+        internal bool Compact, Painted, Cloaked, ExposedUnstyled;
+
+        internal PickerOpening(Form expectedOwner)
+        {
+            observe = (form, owner) =>
+            {
+                if (picker != null || owner != expectedOwner || form is not ColorPickerForm colorPicker) return;
+                picker = colorPicker;
+                if (picker.IsHandleCreated) AssignHandle(picker.Handle);
+                else picker.HandleCreated += (_, _) => AssignHandle(picker.Handle);
+            };
+            Opening.GetAddMethod(true)!.Invoke(null, [observe]);
+        }
+
+        protected override void WndProc(ref Message message)
+        {
+            bool show = (message.Msg is 0x46 or 0x47) &&
+                (Marshal.PtrToStructure<WindowPosition>(message.LParam).Flags & 0x40) != 0;
+            if (show && message.Msg == 0x46)
+            {
+                Compact = picker!.ClientSize.Width <= Math.Round(516 * picker.DeviceDpi / 96d);
+                base.WndProc(ref message);
+                Cloaked |= IsCloaked();
+                return;
+            }
+            if (message.Msg == 0xF && !Painted)
+            {
+                Painted = picker!.Controls["colorMoreOptions"] is MenuButton;
+                bool hiddenByDwm = IsCloaked();
+                Cloaked |= hiddenByDwm;
+                ExposedUnstyled |= !Painted && NativeMethods.IsWindowVisible(Handle) && !hiddenByDwm;
+            }
+            base.WndProc(ref message);
+        }
+
+        private bool IsCloaked() => NativeMethods.DwmGetWindowAttribute(Handle, 14, out int value, sizeof(int)) >= 0 && (value & 1) != 0;
+
+        public void Dispose()
+        {
+            Opening.GetRemoveMethod(true)!.Invoke(null, [observe]);
+            ReleaseHandle();
+        }
+    }
 
     internal static async Task RunAsync(MainForm main, SoftwareStyle filter = SoftwareStyle.Default)
     {
@@ -28,7 +86,8 @@ internal static class OwnedDialogRegression
                 if (filter != SoftwareStyle.Default && palette.Style != filter) continue;
                 palette.ApplyLibraryTheme();
                 using Bitmap source = new(480, 320);
-                using RegionCaptureForm editor = ScreenshotEditor.Create(source, palette);
+                bool transparency = style != "winui-light";
+                using RegionCaptureForm editor = ScreenshotEditor.Create(source, palette, new() { TransparencyEnabled = transparency });
                 editor.TopMost = true;
                 editor.Show(main);
                 try
@@ -38,16 +97,35 @@ internal static class OwnedDialogRegression
                     Type type = manager.GetType();
                     type.GetProperty("CurrentTool")!.SetValue(manager, ShapeType.DrawingRectangle);
                     string suffix = style + "-" + editor.DeviceDpi;
+                    using PickerOpening opening = new(editor);
                     await InModal<ColorPickerForm>(editor.ChooseEditorAnnotationColor, async picker =>
                     {
                         CheckAppearance(picker, editor, palette, "color picker");
+                        // WinForms can report Visible while the modal is still running Load.
+                        // Wait for the compositor-facing reveal before checking its final state.
+                        int cloak = 1;
+                        for (int retry = 0; retry < 100; retry++)
+                        {
+                            if (NativeMethods.DwmGetWindowAttribute(picker.Handle, 14, out cloak, sizeof(int)) >= 0 &&
+                                cloak == 0 && opening.Painted) break;
+                            await Task.Delay(10);
+                        }
+                        Check(opening.Compact && opening.Painted && opening.Cloaked && !opening.ExposedUnstyled && (cloak & 1) == 0,
+                            suffix + $": first show (compact={opening.Compact}, themed paint={opening.Painted}, temporary cloak={opening.Cloaked}, exposed unstyled={opening.ExposedUnstyled}, remaining cloak={cloak})");
                         NumericUpDown red = Find<NumericUpDown>(picker, "nudRed");
                         NumericUpDown alpha = Find<NumericUpDown>(picker, "nudAlpha");
                         TextBox hex = Find<TextBox>(picker, "txtHex");
                         TextBox dec = Find<TextBox>(picker, "txtDecimal");
                         Check(red.Parent is SettingsNumberField && alpha.Parent is SettingsNumberField &&
-                            red.BackColor == palette.Canvas && hex.BackColor == palette.Canvas && dec.ForeColor == palette.Text,
+                            red.BackColor == palette.Canvas && hex.BackColor == palette.Canvas,
                             suffix + ": color fields use the dialog palette");
+                        MenuButton more = Find<MenuButton>(picker, "colorMoreOptions");
+                        ContextMenuStrip options = more.Menu;
+                        Control fields = ((ToolStripControlHost)options.Items[0]).Control;
+                        NumericUpDown cyan = Find<NumericUpDown>(fields, "nudCyan");
+                        RadioButton redChannel = Find<RadioButton>(fields, "rbRed");
+                        Check(!options.Visible && !cyan.Visible && !dec.Visible && !redChannel.Visible && red.Visible && alpha.Visible && hex.Visible,
+                            suffix + ": compact picker exposes RGB, hex and alpha");
                         RadioButton standards = Find<RadioButton>(picker, "rbStandardColors");
                         standards.Checked = true;
                         FlowLayoutPanel samples = Find<FlowLayoutPanel>(picker, "flpColorPalette");
@@ -62,14 +140,45 @@ internal static class OwnedDialogRegression
                         Check(picker.NewColor.RGBA.Alpha == 0 && Application.OpenForms.OfType<ColorPickerForm>().Count() == 1,
                             suffix + ": the transparency control stays in this picker");
                         picker.SetCurrentColor(Color.Teal, true);
+                        Check(radiosAndFieldsFit(picker), suffix + ": compact picker fields and actions fit inside the client area");
+                        await Capture(picker, "color-picker-" + suffix);
+                        Rectangle workArea = Screen.FromControl(picker).WorkingArea;
+                        if (style == "default-light") picker.Left = workArea.Right - picker.Width;
+                        Rectangle compactBounds = picker.Bounds;
+                        more.PerformClick();
+                        Rectangle anchor = more.RectangleToScreen(more.ClientRectangle);
+                        int gap = 4 * picker.DeviceDpi / 96;
+                        Check(options.Visible && cyan.Visible && !dec.Visible && picker.Bounds == compactBounds &&
+                            options.Bounds.Right <= anchor.Right + gap && workArea.Contains(options.Bounds),
+                            suffix + ": more options opens a separate popup anchored to the button without resizing the dialog");
+                        if (anchor.Bottom + gap + options.Height <= workArea.Bottom)
+                            Check(options.Top >= anchor.Bottom + gap, suffix + ": the popup opens below the button when space is available");
+                        Check(NativeWindow.FromHandle(options.Handle) is EditorMenuBackdrop backdrop &&
+                            backdrop.IsActive == (palette.AllowsTransparency(transparency) && WindowBackdrop.IsSupported()),
+                            suffix + ": the popup follows the theme and system blur policy");
+                        RadioButton hue = Find<RadioButton>(fields, "rbHue");
+                        redChannel.Checked = true;
+                        Check(!hue.Checked, suffix + ": expanded and compact channel controls share the same radio group");
+                        hue.Checked = true;
+                        cyan.Value = cyan.Value == 0 ? 20 : 0;
+                        Check(((Color)picker.NewColor).ToArgb() != Color.Teal.ToArgb(), suffix + ": CMYK updates the selected color");
+                        TextBox cyanInput = cyan.Controls.OfType<TextBox>().Single();
+                        Check(cyanInput.Focus() && options.Visible, suffix + ": hosted numeric field accepts keyboard focus without closing the menu");
+                        cyanInput.Text = "25";
+                        Check(cyan.Value == 25 && options.Visible, suffix + ": a typed number commits while the popup stays open");
+                        picker.SetCurrentColor(Color.Teal, true);
                         foreach (string name in new[] { "nudGreen", "nudAlpha", "nudCyan" })
                         {
-                            TextBox edit = Find<NumericUpDown>(picker, name).Controls.OfType<TextBox>().Single();
+                            TextBox edit = name == "nudCyan" ? cyanInput : Find<NumericUpDown>(picker, name).Controls.OfType<TextBox>().Single();
                             int width = TextRenderer.MeasureText(edit.Text, edit.Font, Size.Empty, TextFormatFlags.NoPadding).Width;
                             Check(edit.Width >= width, suffix + ": " + name + " can display its entire value");
                         }
                         Check(radiosAndFieldsFit(picker), suffix + ": picker fields and actions fit inside the client area");
-                        await Capture(picker, "color-picker-" + suffix);
+                        await Task.Delay(90);
+                        CaptureOptions(picker, options, suffix);
+                        options.Close();
+                        Check(!cyan.Visible && picker.Bounds == compactBounds && ((Color)picker.NewColor).ToArgb() == Color.Teal.ToArgb(),
+                            suffix + ": closing the popup leaves the dialog and selected color in place");
                         Find<Button>(picker, "btnOK").PerformClick();
                     });
                     Check(editor.EditorAnnotationColor.ToArgb() == Color.Teal.ToArgb(), suffix + ": picking commits the annotation color");
@@ -274,6 +383,21 @@ internal static class OwnedDialogRegression
             if (!printed) dialog.DrawToBitmap(image, new Rectangle(Point.Empty, dialog.Size));
         }
         image.Save(Path.Combine("artifacts/image-editor", name + ".png"), ImageFormat.Png);
+    }
+
+    [DllImport("user32.dll")]
+    private static extern nint SetThreadDpiAwarenessContext(nint context);
+
+    private static void CaptureOptions(Form picker, ContextMenuStrip menu, string name)
+    {
+        nint previous = SetThreadDpiAwarenessContext(-4);
+        try
+        {
+            Rectangle bounds = Rectangle.Union(NativeMethods.GetWindowRect(picker.Handle), NativeMethods.GetWindowRect(menu.Handle));
+            using Bitmap image = new Screenshot { RemoveOutsideScreenArea = false }.CaptureRectangle(bounds);
+            image.Save(Path.Combine("artifacts/image-editor", "color-picker-menu-" + name + ".png"), ImageFormat.Png);
+        }
+        finally { if (previous != 0) SetThreadDpiAwarenessContext(previous); }
     }
 
     private static Task InModal<T>(Action open, Func<T, Task> inspect) where T : Form =>

@@ -545,6 +545,41 @@ internal sealed class SettingsPage : UserControl, IBackdropCachingScope
             PreserveScrollPosition || FindForm()?.WindowState == FormWindowState.Minimized ? AutoScrollPosition : base.ScrollToControl(activeControl);
     }
 
+    protected override void SetVisibleCore(bool value)
+    {
+        if (Parent == null || value == Visible)
+        {
+            base.SetVisibleCore(value);
+            return;
+        }
+
+        // A visibility change cascades to the entire page. Defer the container
+        // layouts so each descendant does not remeasure every enclosing table.
+        List<Control> containers = [];
+        void SuspendTree(Control control)
+        {
+            if (!control.HasChildren) return;
+            control.SuspendLayout();
+            containers.Add(control);
+            foreach (Control child in control.Controls) SuspendTree(child);
+        }
+
+        SuspendTree(this);
+        try
+        {
+            // A hidden docked page can still have its previous size. Lay out the
+            // controls at the workspace size when their handles are first shown.
+            if (value && Dock == DockStyle.Fill && Parent is MainForm owner)
+                Bounds = owner.DisplayRectangle;
+            base.SetVisibleCore(value);
+        }
+        finally
+        {
+            for (int i = containers.Count - 1; i >= 0; i--)
+                containers[i].ResumeLayout(true);
+        }
+    }
+
     protected override void OnResize(EventArgs e)
     {
         SettingsViewport viewport = scroller;

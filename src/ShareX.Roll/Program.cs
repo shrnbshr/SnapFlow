@@ -10,9 +10,9 @@ internal static class Program
     {
         using Mutex instance = new(true, @"Local\SnapFlow", out bool first);
         if (!first) return;
-        UiLanguage.Initialize(Path.Combine(AppContext.BaseDirectory, "SnapFlow.preferences.json"));
+        var startup = UiLanguage.Initialize(ApplicationPreferences.DefaultPath);
         ApplicationConfiguration.Initialize();
         ShareXResources.Name = "SnapFlow";
-        Application.Run(new MainForm());
+        Application.Run(new MainForm(startup));
     }
 }

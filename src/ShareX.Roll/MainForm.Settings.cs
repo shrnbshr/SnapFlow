@@ -10,8 +10,8 @@ namespace ShareX.Roll;
 public sealed partial class MainForm
 {
     private readonly CaptureModeButton settingsButton = new() { Name = "settingsButton", Kind = "settings" };
-    private readonly string preferencesPath = Path.Combine(AppContext.BaseDirectory, "SnapFlow.preferences.json");
-    private ApplicationPreferences preferences = new();
+    private readonly string preferencesPath = ApplicationPreferences.DefaultPath;
+    private ApplicationPreferences preferences;
     private readonly Dictionary<ushort, string> hotkeyActions = new();
     private SettingsPage? settingsPage;
     private SettingsPage? cachedSettingsPage;
@@ -22,13 +22,16 @@ public sealed partial class MainForm
     private string? preferencesWarning;
     internal (double Preparation, double Construction, double Attachment, double Snapshot) SettingsOpenTiming { get; private set; }
 
-    private SettingsPage ReadySettingsPage()
+    private SettingsPage ReadySettingsPage(bool refreshAppearance = true)
     {
         if (cachedSettingsPage is { IsDisposed: false } && cachedSettingsCulture == UiLanguage.Culture.Name)
+        {
+            cachedSettingsPage.RestorePreferences(preferences, scrollOptions, refreshAppearance);
             return cachedSettingsPage;
+        }
         cachedSettingsPage?.Dispose();
         cachedSettingsSnapshot?.Dispose(); cachedSettingsSnapshot = null;
-        SettingsPage page = new(preferences, scrollOptions, TrySaveSettings) { Dock = DockStyle.Fill };
+        SettingsPage page = new(preferences, scrollOptions, TrySaveSettings) { Dock = DockStyle.Fill, Visible = false };
         cachedSettingsPage = page;
         cachedSettingsCulture = UiLanguage.Culture.Name;
         page.ReturnRequested += (_, _) => CloseSettings();
@@ -47,17 +50,11 @@ public sealed partial class MainForm
 
     private void InitializeSettingsPage()
     {
-        // Prepare the native controls during window initialization, before accepting input.
-        ReadySettingsPage();
-        Shown += (_, _) =>
+        Disposed += (_, _) =>
         {
-            if (settingsPage != null || cachedSettingsPage == null) return;
-            cachedSettingsPage.CreateControl();
-            using (Bitmap? snapshot = SnapshotPage(cachedSettingsPage))
-                if (snapshot != null) RememberSettingsSnapshot(cachedSettingsPage, snapshot);
-            cachedSettingsPage.Hide();
+            cachedSettingsSnapshot?.Dispose();
+            cachedSettingsSnapshot = null;
         };
-        Disposed += (_, _) => { cachedSettingsSnapshot?.Dispose(); cachedSettingsSnapshot = null; };
     }
 
     private int SettingsSnapshotSignature(Control page)
@@ -122,15 +119,6 @@ public sealed partial class MainForm
         AnimatePageChange(transition, page);
     }
 
-    private void LoadPreferences()
-    {
-        try { preferences = ApplicationPreferences.Load(preferencesPath); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
-            preferencesWarning = L("PreferencesReadFailed") + ex.Message;
-        }
-    }
-
     private void ReleaseCaptureHotkeys()
     {
         foreach (HotkeyInfo key in hotkeys.Where(key => key.Status == HotkeyStatus.Registered)) UnregisterHotkey(key);
@@ -180,13 +168,17 @@ public sealed partial class MainForm
         ReleaseCaptureHotkeys();
         long prepared = Stopwatch.GetTimestamp();
         SettingsPage page = ReadySettingsPage();
-        page.RestorePreferences(preferences, scrollOptions);
         long constructed = Stopwatch.GetTimestamp();
         settingsPage = page;
-        workspace.Visible = false;
-        page.Show();
-        if (transition == null) page.BringToFront();
-        else Controls.SetChildIndex(page, 1);
+        SuspendLayout();
+        try
+        {
+            if (transition == null) page.BringToFront();
+            else Controls.SetChildIndex(page, 1);
+            workspace.Hide();
+            page.Show();
+        }
+        finally { ResumeLayout(true); }
         page.Select();
         long attached = Stopwatch.GetTimestamp();
         AnimatePageChange(transition, page, cacheSettings: true);
@@ -213,9 +205,7 @@ public sealed partial class MainForm
         // Never unparent a visible page: Windows can briefly activate its detached HWND.
         page.Hide();
         UiLanguage.Apply(preferences.Language);
-        SettingsPage ready = ReadySettingsPage();
-        ready.Hide();
-        ready.RestorePreferences(preferences, scrollOptions, refreshAppearance: false);
+        ReadySettingsPage(refreshAppearance: false);
         ApplyWorkspaceLanguage();
         ApplyAppearance();
         RegisterCaptureHotkeys();

@@ -17,32 +17,48 @@ internal static class ThemeIcons
     });
 
     private readonly record struct Glyph(char Symbol, float Angle);
-    private sealed record IconSet(Dictionary<string, Bitmap> Masks, Dictionary<string, Glyph> Metro);
+    private sealed record IconSet(Dictionary<string, Lazy<Bitmap>> Masks, Lazy<Dictionary<string, Glyph>> Metro);
 
     private static IconSet Load()
     {
-        using Stream stream = typeof(ThemeIcons).Assembly.GetManifestResourceStream("SnapFlow.ThemeIcons")!;
-        using ZipArchive source = new(stream);
-        Dictionary<string, Bitmap> masks = new(StringComparer.Ordinal);
+        // Keep the embedded archive open so each icon is decoded only when a control draws it.
+        Stream stream = typeof(ThemeIcons).Assembly.GetManifestResourceStream("SnapFlow.ThemeIcons")!;
+        ZipArchive source = new(stream);
+        Dictionary<string, Lazy<Bitmap>> masks = new(StringComparer.Ordinal);
         foreach (ZipArchiveEntry entry in source.Entries.Where(entry => entry.Name.EndsWith(".png", StringComparison.Ordinal)))
         {
-            using Stream data = entry.Open();
-            using MemoryStream image = new();
-            data.CopyTo(image);
-            image.Position = 0;
-            using Bitmap decoded = new(image);
-            masks.Add(entry.FullName[..^4], new Bitmap(decoded));
+            masks.Add(entry.FullName[..^4], new(() => DecodeMask(source, entry)));
         }
+        return new(masks, new(() => LoadMetroGlyphs(source)));
+    }
 
-        using StreamReader codes = new(source.GetEntry("MetroClassic.tsv")!.Open());
-        Dictionary<string, Glyph> metro = new(StringComparer.Ordinal);
-        while (codes.ReadLine() is { } row)
+    private static Bitmap DecodeMask(ZipArchive source, ZipArchiveEntry entry)
+    {
+        using MemoryStream image = new();
+        lock (source)
         {
-            string[] fields = row.Split('\t');
-            metro.Add(fields[0], new((char)int.Parse(fields[1], NumberStyles.HexNumber, CultureInfo.InvariantCulture),
-                float.Parse(fields[2], CultureInfo.InvariantCulture)));
+            using Stream data = entry.Open();
+            data.CopyTo(image);
         }
-        return new(masks, metro);
+        image.Position = 0;
+        using Bitmap decoded = new(image);
+        return new Bitmap(decoded);
+    }
+
+    private static Dictionary<string, Glyph> LoadMetroGlyphs(ZipArchive source)
+    {
+        Dictionary<string, Glyph> metro = new(StringComparer.Ordinal);
+        lock (source)
+        {
+            using StreamReader codes = new(source.GetEntry("MetroClassic.tsv")!.Open());
+            while (codes.ReadLine() is { } row)
+            {
+                string[] fields = row.Split('\t');
+                metro.Add(fields[0], new((char)int.Parse(fields[1], NumberStyles.HexNumber, CultureInfo.InvariantCulture),
+                    float.Parse(fields[2], CultureInfo.InvariantCulture)));
+            }
+        }
+        return metro;
     }
 
     internal static RectangleF Centered(float x, float y, float size) => new(x - size / 2, y - size / 2, size, size);
@@ -51,7 +67,7 @@ internal static class ThemeIcons
     {
         if (style == SoftwareStyle.Default || action == null || bounds.Width <= 0 || bounds.Height <= 0) return false;
         IconSet set = icons.Value;
-        if (style == SoftwareStyle.MetroClassic && metroFont.Value is { } font && set.Metro.TryGetValue(action, out Glyph glyph))
+        if (style == SoftwareStyle.MetroClassic && metroFont.Value is { } font && set.Metro.Value.TryGetValue(action, out Glyph glyph))
         {
             using GraphicsPath path = new();
             using StringFormat format = StringFormat.GenericTypographic;
@@ -82,7 +98,8 @@ internal static class ThemeIcons
         // Use the bundled Microsoft icon for specialized tools missing from
         // MDL2 Assets and on systems where that Windows font is unavailable.
         SoftwareStyle maskStyle = style == SoftwareStyle.MetroClassic ? SoftwareStyle.WinUI : style;
-        if (!set.Masks.TryGetValue($"{maskStyle}/{action}", out Bitmap? mask)) return false;
+        if (!set.Masks.TryGetValue($"{maskStyle}/{action}", out Lazy<Bitmap>? icon)) return false;
+        Bitmap mask = icon.Value;
         using ImageAttributes tint = new();
         tint.SetColorMatrix(new ColorMatrix
         {

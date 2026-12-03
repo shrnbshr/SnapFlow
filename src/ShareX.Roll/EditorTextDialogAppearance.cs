@@ -2,6 +2,7 @@
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using ShareX.HelpersLib;
+using ShareX.Roll.Localization;
 using TextDrawingInputBox = ShareX.ScreenCaptureLib.TextDrawingInputBox;
 using TextFontChoice = ShareX.ScreenCaptureLib.TextFontChoice;
 
@@ -27,16 +28,16 @@ internal static class EditorTextDialogAppearance
         Font interfaceFont = new("Microsoft YaHei UI", 10);
         dialog.Font = interfaceFont;
         dialog.Disposed += (_, _) => interfaceFont.Dispose();
-        dialog.ClientSize = new Size(648, 388);
+        dialog.ClientSize = new Size(596, 342);
         dialog.MinimumSize = new Size(528, 312);
         dialog.BackColor = palette.Background;
         dialog.ForeColor = palette.Text;
-        dialog.ApplyHostAppearance(dark, color => PreviewBackground(palette, color));
+        dialog.ApplyHostAppearance(dark, palette.Surface, color => PreviewForeground(palette, color));
 
         TextBox input = dialog.Input;
         Label tip = dialog.Tip;
         FlowLayoutPanel tools = dialog.FormattingBar;
-        if (palette.IsMaterial) tools.BackColor = tip.BackColor = palette.Background;
+        tools.BackColor = tip.BackColor = palette.Background;
         DialogLayout root = new()
         {
             Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3,
@@ -58,6 +59,8 @@ internal static class EditorTextDialogAppearance
             Padding = Padding.Empty, Margin = Padding.Empty, Anchor = AnchorStyles.Left,
             TabIndex = tools.Controls.Count
         };
+        ContextMenuStrip options = new() { Name = "textMoreOptionsMenu", AccessibleName = Strings.EditorMoreOptions };
+        dialog.Disposed += (_, _) => options.Dispose();
         string label = string.Empty;
         foreach (Control field in tools.Controls.Cast<Control>().ToArray())
         {
@@ -69,6 +72,7 @@ internal static class EditorTextDialogAppearance
             {
                 case Label caption:
                     label = caption.Text;
+                    caption.Hide();
                     break;
                 case TextFontChoice fonts:
                     fonts.Width = 148;
@@ -88,6 +92,16 @@ internal static class EditorTextDialogAppearance
                     tools.Controls.SetChildIndex(number, index);
                     number.ApplyPalette(palette);
                     break;
+                case ButtonBase button when button.Name is "btnGradient" or "btnAlignmentVertical":
+                    button.Hide();
+                    bool gradient = button.Name == "btnGradient";
+                    if (!gradient || dialog.SupportsGradient)
+                    {
+                        ContextMenuStrip submenu = gradient ? dialog.GradientMenu : dialog.VerticalAlignmentMenu;
+                        options.Items.Add(new ToolStripMenuItem(dialog.ButtonHint(button)) { Name = button.Name + "Menu", DropDown = submenu });
+                        StylePopup(submenu, dialog, palette, transparency);
+                    }
+                    break;
                 case ButtonBase button:
                     glyphs.Controls.Add(button);
                     button.Size = new Size(31, 30);
@@ -97,6 +111,28 @@ internal static class EditorTextDialogAppearance
             }
         }
         tools.Controls.Add(glyphs);
+        dialog.EnterKeyButton.Hide();
+        ToolStripMenuItem enter = new(Strings.EditorEnterKey)
+        {
+            Name = "textEnterKeyMenu", CheckOnClick = true, Checked = dialog.Options.EnterKeyNewLine,
+            AccessibleDescription = tip.Text
+        };
+        enter.Click += (_, _) => dialog.ToggleEnterKeyBehavior();
+        tip.TextChanged += (_, _) =>
+        {
+            enter.Checked = dialog.Options.EnterKeyNewLine;
+            enter.AccessibleDescription = tip.Text;
+        };
+        options.Items.Add(enter);
+        StylePopup(options, dialog, palette, transparency);
+        MenuButton more = DialogChrome.CreateOptionsButton(options, palette);
+        more.Name = "textMoreOptions";
+        more.Size = new Size(108, 30);
+        more.Margin = new Padding(0, 3, 0, 3);
+        more.Anchor = AnchorStyles.Left;
+        more.TabIndex = glyphs.TabIndex + 1;
+        dialog.Load += (_, _) => DialogChrome.SizeOptionsButton(more);
+        tools.Controls.Add(more);
         root.Controls.Add(tools, 0, 0);
 
         PreviewSurface surface = new()
@@ -112,8 +148,6 @@ internal static class EditorTextDialogAppearance
         {
             float scale = surface.DeviceDpi / 96f;
             Color border = input.Focused ? palette.Accent : palette.Border;
-            if (!input.Focused && input.BackColor != palette.Surface)
-                border = palette.FieldBorder.IsEmpty ? palette.Secondary : palette.FieldBorder;
             float radius = palette.CornerRadius(palette.IsWinUI ? CapturePalette.WinUIControlRadius : palette.IsMaterial ? MaterialPalette.ControlRadius : 8) * scale;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using var path = CaptureDrawing.Rounded(surface.ClientRectangle, radius);
@@ -130,43 +164,67 @@ internal static class EditorTextDialogAppearance
         TableLayoutPanel footer = new()
         {
             Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 4, RowCount = 1, Margin = new Padding(0, 12, 0, 0), TabIndex = 2
+            ColumnCount = 3, RowCount = 1, Margin = new Padding(0, 10, 0, 0), TabIndex = 2
         };
-        footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        Button enter = dialog.EnterKeyButton;
         Button confirm = dialog.ConfirmButton;
         Button cancel = dialog.CancelAction;
-        enter.AccessibleName = tip.Text;
-        tip.TextChanged += (_, _) => enter.AccessibleName = tip.Text;
-        DialogChrome.StyleButton(enter, palette, quiet: palette.IsMaterial);
         DialogChrome.StyleButton(confirm, palette, primary: true);
         DialogChrome.StyleButton(cancel, palette, quiet: palette.IsMaterial);
-        enter.Size = new Size(31, 32);
         confirm.Size = cancel.Size = new Size(86, 32);
-        enter.Margin = confirm.Margin = new Padding(0, 0, 6, 0);
+        confirm.Margin = new Padding(0, 0, 6, 0);
         cancel.Margin = Padding.Empty;
-        enter.Anchor = confirm.Anchor = cancel.Anchor = AnchorStyles.None;
+        confirm.Anchor = cancel.Anchor = AnchorStyles.None;
         tip.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         tip.Margin = new Padding(0, 0, 8, 0);
         tip.ForeColor = palette.Secondary;
         CaptureTypography.ApplyDescription(tip, dialog.Font, palette);
-        footer.Controls.Add(enter, 0, 0);
-        footer.Controls.Add(tip, 1, 0);
-        footer.Controls.Add(confirm, 2, 0);
-        footer.Controls.Add(cancel, 3, 0);
+        footer.Controls.Add(tip, 0, 0);
+        footer.Controls.Add(confirm, 1, 0);
+        footer.Controls.Add(cancel, 2, 0);
         root.Controls.Add(footer, 0, 2);
         dialog.Controls.Add(root);
         dialog.ActiveControl = input;
 
-        foreach (ToolStripDropDown menu in dialog.FormattingMenus) DialogChrome.StyleMenu(menu, palette, dialog.Font);
+        StylePopup(dialog.HorizontalAlignmentMenu, dialog, palette, transparency);
         UiLanguage.ApplyTextDirection(dialog);
         // Material You has a solid client. Let the native multiline edit paint directly,
         // including line backgrounds, selection and composition from the IME.
         DialogChrome.ApplyFrame(dialog, palette, transparency, frameMaterialOnly: palette.IsMaterial);
         dialog.ResumeLayout(true);
+    }
+
+    private static void StylePopup(ContextMenuStrip menu, Form owner, CapturePalette palette, bool transparency)
+    {
+        DialogChrome.StyleEditorPopup(menu, owner, palette, transparency, compactText: true);
+        EditorToolStripRenderer renderer = (EditorToolStripRenderer)menu.Renderer;
+        menu.ShowImageMargin = menu.ShowCheckMargin = false;
+        menu.AutoSize = false;
+        menu.Opening += (_, _) =>
+        {
+            int dpi = owner.DeviceDpi;
+            int S(int value) => (int)Math.Round(value * dpi / 96f);
+            ToolStripItem[] rows = menu.Items.Cast<ToolStripItem>().Where(item => item.Available).ToArray();
+            renderer.CompactMenuLeading = ButtonSpacing.Horizontal + (rows.Any(item => item.Image != null) ? 26 : 0);
+            renderer.CompactMenuTrailing = ButtonSpacing.Horizontal + (rows.Any(item => item is ToolStripMenuItem command &&
+                (command.HasDropDownItems || command.CheckOnClick || command.Checked)) ? 18 : 0);
+            using Graphics graphics = owner.CreateGraphics();
+            int width = rows.Select(item => TextRenderer.MeasureText(graphics, item.Text, menu.Font, Size.Empty,
+                TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width +
+                S(renderer.CompactMenuLeading + renderer.CompactMenuTrailing + 2))
+                .DefaultIfEmpty(S(100)).Max();
+            int inset = S(4);
+            menu.Padding = new Padding(inset);
+            foreach (ToolStripItem item in rows)
+            {
+                item.AutoSize = false;
+                item.Size = new Size(width, item is ToolStripSeparator ? S(4) : Math.Max(S(32), menu.Font.Height + S(8)));
+                item.Margin = new Padding(inset, S(1), inset, S(1));
+            }
+            menu.Size = new Size(width + 2 * inset, rows.Sum(item => item.Height + item.Margin.Vertical) + 2 * inset);
+        };
     }
 
     private static void StyleFonts(TextFontChoice fonts, CapturePalette palette)
@@ -256,13 +314,10 @@ internal static class EditorTextDialogAppearance
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool ShowScrollBar(IntPtr window, int bar, [MarshalAs(UnmanagedType.Bool)] bool show);
 
-    private static Color PreviewBackground(CapturePalette palette, Color ink)
+    private static Color PreviewForeground(CapturePalette palette, Color ink)
     {
-        Color other = palette.Background.GetBrightness() < .5f ? CapturePalette.For(AppearanceMode.Light, palette.Style).Surface :
-            CapturePalette.For(AppearanceMode.Dark, palette.Style).Surface;
-        if (Contrast(ink, palette.Surface) >= 4.5) return palette.Surface;
-        if (Contrast(ink, other) >= 4.5) return other;
-        return Contrast(ink, Color.White) >= Contrast(ink, Color.Black) ? Color.White : Color.Black;
+        Color apparent = CaptureDrawing.Blend(palette.Surface, ink, ink.A / 255f);
+        return Contrast(apparent, palette.Surface) >= 4.5 ? apparent : palette.Text;
     }
 
     private static double Contrast(Color ink, Color background)

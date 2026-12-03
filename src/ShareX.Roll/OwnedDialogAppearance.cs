@@ -23,10 +23,12 @@ internal static class OwnedDialogAppearance
         if (dialog is TextDrawingInputBox) return; // Has its own text-preview layout.
         if (dialog is not (ColorPickerForm or ImageInsertForm or StickerForm or StickerPackForm)) return;
 
-        DialogChrome.ApplyFrame(dialog, scope.Palette, scope.Transparency, frameMaterialOnly: dialog is ColorPickerForm);
+        bool colorPicker = dialog is ColorPickerForm;
+        if (dialog is ColorPickerForm picker) ColorDialogAppearance.PrepareSize(picker);
+        DialogChrome.ApplyFrame(dialog, scope.Palette, scope.Transparency, frameMaterialOnly: colorPicker, protectFirstFrame: colorPicker);
         dialog.Load += (_, _) =>
         {
-            if (dialog is ColorPickerForm picker) ColorDialogAppearance.Apply(picker, scope.Palette);
+            if (dialog is ColorPickerForm colorDialog) ColorDialogAppearance.Apply(colorDialog, scope.Palette, scope.Transparency);
             else StyleControls(dialog, scope);
         };
     }

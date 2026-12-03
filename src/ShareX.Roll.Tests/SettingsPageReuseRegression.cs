@@ -19,13 +19,16 @@ internal static class SettingsPageReuseRegression
         ScrollingCaptureOptions originalOptions = Field<ScrollingCaptureOptions>(main, "scrollOptions");
         try
         {
-            SettingsPage prepared = Field<SettingsPage>(main, "cachedSettingsPage");
-            Check(!prepared.Visible && prepared.IsHandleCreated && Field<SettingsPage?>(main, "settingsPage") == null,
-                "startup prepares a native settings page without making it the active page");
-            nint handle = prepared.Handle;
+            Check(Field<SettingsPage?>(main, "cachedSettingsPage") == null,
+                "the workspace reaches its first Shown event without preparing settings");
+            await Task.Delay(250);
+            Check(Field<SettingsPage?>(main, "cachedSettingsPage") == null,
+                "idle time leaves settings uninitialized until requested");
             Call(main, "OpenSettings"); await Task.Delay(280);
             SettingsPage page = Field<SettingsPage>(main, "settingsPage");
-            Check(ReferenceEquals(page, prepared) && page.Handle == handle, "first entry reuses the prepared page and its native handle");
+            Check(ReferenceEquals(page, Field<SettingsPage>(main, "cachedSettingsPage")) && page.Visible && page.IsHandleCreated,
+                "first entry creates and caches the visible native page");
+            nint handle = page.Handle;
             if (UiMotion.Enabled)
             {
                 MethodInfo snapshot = typeof(MainForm).GetMethod("SettingsSnapshot", Private)!;
@@ -50,7 +53,7 @@ internal static class SettingsPageReuseRegression
             Check(!page.Visible && !page.IsDisposed && Field<SettingsPage?>(main, "settingsPage") == null,
                 "return hides the reusable page and leaves the capture workspace active");
             Call(main, "OpenSettings"); await Task.Delay(250);
-            Check(ReferenceEquals(Field<SettingsPage>(main, "settingsPage"), prepared) && prepared.Handle == handle,
+            Check(ReferenceEquals(Field<SettingsPage>(main, "settingsPage"), page) && page.Handle == handle,
                 "a subsequent visit reuses the same page and native handle");
             ApplicationPreferences draft = Field<ApplicationPreferences>(page, "draft");
             Check(draft.Appearance == original.Appearance && draft.TransparencyEnabled == original.TransparencyEnabled &&

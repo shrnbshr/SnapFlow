@@ -40,7 +40,8 @@ namespace ShareX.ScreenCaptureLib
         public ColorPickerOptions ColorPickerOptions { get; private set; }
 
         private int processKeyCount;
-        private Func<Color, Color> previewBackground;
+        private Color? hostInputBackground;
+        private Func<Color, Color> hostInputForeground;
         private bool? hostDarkTheme;
         private bool UseLightGlyphs => hostDarkTheme ?? ShareXResources.IsDarkTheme;
 
@@ -50,12 +51,16 @@ namespace ShareX.ScreenCaptureLib
         internal Button EnterKeyButton => btnSwapEnterKey;
         internal Button ConfirmButton => btnOK;
         internal Button CancelAction => btnCancel;
-        internal ToolStripDropDown[] FormattingMenus => new[] { cmsAlignmentHorizontal, cmsAlignmentVertical, cmsGradient };
+        internal ContextMenuStrip HorizontalAlignmentMenu => cmsAlignmentHorizontal;
+        internal ContextMenuStrip VerticalAlignmentMenu => cmsAlignmentVertical;
+        internal ContextMenuStrip GradientMenu => cmsGradient;
+        internal bool SupportsGradient { get; }
 
-        internal void ApplyHostAppearance(bool dark, Func<Color, Color> previewBackground)
+        internal void ApplyHostAppearance(bool dark, Color inputBackground, Func<Color, Color> inputForeground)
         {
             hostDarkTheme = dark;
-            this.previewBackground = previewBackground;
+            hostInputBackground = inputBackground;
+            hostInputForeground = inputForeground;
             UpdateButtonImages();
             UpdatePreviewColors();
         }
@@ -70,6 +75,7 @@ namespace ShareX.ScreenCaptureLib
             InputText = text;
             Options = options;
             ColorPickerOptions = colorPickerOptions;
+            SupportsGradient = supportGradient;
 
             if (InputText != null)
             {
@@ -319,7 +325,9 @@ namespace ShareX.ScreenCaptureLib
             processKeyCount = Math.Max(0, processKeyCount - 1);
         }
 
-        private void btnSwapEnterKey_Click(object sender, EventArgs e)
+        private void btnSwapEnterKey_Click(object sender, EventArgs e) => ToggleEnterKeyBehavior();
+
+        internal void ToggleEnterKeyBehavior()
         {
             Options.EnterKeyNewLine = !Options.EnterKeyNewLine;
             UpdateEnterTip();
@@ -374,8 +382,8 @@ namespace ShareX.ScreenCaptureLib
 
         private void UpdatePreviewColors()
         {
-            txtInput.ForeColor = Options.Color;
-            txtInput.BackColor = previewBackground?.Invoke(Options.Color) ??
+            txtInput.ForeColor = hostInputForeground?.Invoke(Options.Color) ?? Options.Color;
+            txtInput.BackColor = hostInputBackground ??
                 ColorHelpers.VisibleColor(Options.Color, Color.White, Color.FromArgb(50, 50, 50));
         }
 
