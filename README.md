@@ -12,7 +12,11 @@
   <a href="https://github.com/shrnbshr/SnapFlow/search?l=c%23"><img src="https://img.shields.io/github/languages/top/shrnbshr/SnapFlow?style=plastic&amp;color=blue" alt="主要编程语言与占比"></a>
 </p>
 
-[下载最新版](https://github.com/shrnbshr/SnapFlow/releases/latest) · [历史版本与更新记录](https://github.com/shrnbshr/SnapFlow/releases) · [反馈问题](https://github.com/shrnbshr/SnapFlow/issues)
+<p align="center">
+  <a href="https://github.com/shrnbshr/SnapFlow/releases/latest">下载最新版</a> ·
+  <a href="https://github.com/shrnbshr/SnapFlow/releases">历史版本与更新记录</a> ·
+  <a href="https://github.com/shrnbshr/SnapFlow/issues">反馈问题</a>
+</p>
 
 SnapFlow 是一款专注于滚动截图的 Windows 工具。框选网页正文或应用里的列表，SnapFlow 就会自动向下滚动，对齐相邻画面的重叠部分，拼成一张长图。
 
