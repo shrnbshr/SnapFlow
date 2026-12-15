@@ -20,6 +20,33 @@
 
 [下载最新版](https://github.com/shrnbshr/SnapFlow/releases/latest) · [历史版本与更新记录](https://github.com/shrnbshr/SnapFlow/releases) · [反馈问题](https://github.com/shrnbshr/SnapFlow/issues)
 
+## 软件截图
+
+同一张长图，选「适合宽度」可以逐段阅读，选「适合窗口」可以查看全貌。点击截图可查看原图。
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <a href="docs/screenshots/fit-width.png"><img src="docs/screenshots/fit-width.png" alt="按窗口宽度阅读步道指南，右侧显示滚动位置"></a>
+      <br>适合宽度
+    </td>
+    <td width="50%" align="center">
+      <a href="docs/screenshots/fit-window.png"><img src="docs/screenshots/fit-window.png" alt="在一个窗口内预览完整的步道指南长图"></a>
+      <br>适合窗口
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <a href="docs/screenshots/editor.png"><img src="docs/screenshots/editor.png" alt="深色图像编辑器中的湖畔照片、裁剪边框和批注工具栏"></a>
+      <br>裁剪与批注
+    </td>
+    <td align="center">
+      <a href="docs/screenshots/appearance.png"><img src="docs/screenshots/appearance.png" alt="外观设置中的深色模式、透明模式和界面动画选项"></a>
+      <br>外观设置
+    </td>
+  </tr>
+</table>
+
 ## 功能
 
 | 功能 | 说明 |
@@ -51,13 +78,13 @@
 
 ### 截图
 
-在主窗口左侧选择截图方式：
+在主窗口顶部工具栏左侧选择截图方式：
 
 - **区域/窗口截图**：拖动框选，或在高亮的窗口、控件上单击。
 - **全屏截图**：捕获整个桌面。
 - **滚动截图**：选择需要滚动的正文或列表区域，等待捕获完成。
 
-截图结果显示在右侧预览区，可直接复制、保存，或进入编辑窗口。选区时按 `Esc` 取消。
+截图结果显示在工具栏下方的预览区，可直接复制、保存，或进入编辑窗口。选区时按 `Esc` 取消。
 
 ### 滚动截图
 
