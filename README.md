@@ -88,13 +88,7 @@ SnapFlow 是一款专注于滚动截图的 Windows 工具。框选网页正文�
 
 设置页还提供外观、语言和界面动画选项。修改后点击 **保存并返回** 生效；取消则放弃未保存的修改。
 
-在 **设置 → 外观 → 选择软件风格** 中可以预览五种界面风格。每种风格都可以跟随系统，也可以固定为浅色或深色。
-
-- **默认风格** 和 **Windows 11（WinUI）** 支持透明模式。系统支持并开启透明效果时，默认风格使用毛玻璃背景，WinUI 的主窗口和编辑器使用云母背景。
-- **Material You 风格** 使用实色背景，配色随 Windows 强调色变化。
-- **Claude 风格** 和 **Metro 经典磁贴** 使用实色背景。
-
-外观设置只影响软件界面，不会改变截图或导出的图片。
+在 **设置 → 外观** 中，可以切换多种界面风格，选择浅色、深色或跟随系统。
 
 <p align="center">
   <a href="docs/screenshots/appearance.png"><img src="docs/screenshots/appearance.png" width="640" alt="SnapFlow 浅色模式下的外观设置"></a>
