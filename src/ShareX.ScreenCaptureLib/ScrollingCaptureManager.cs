@@ -40,6 +40,9 @@ namespace ShareX.ScreenCaptureLib
         public Bitmap Result { get; private set; }
         public bool IsCapturing { get; private set; }
         public bool HasContentChanged { get; private set; }
+        public bool ScrollInputFailed { get; private set; }
+
+        internal Func<int, bool> SendWheel { get; set; }
 
         private Bitmap lastScreenshot;
         private Bitmap previousScreenshot;
@@ -54,6 +57,7 @@ namespace ShareX.ScreenCaptureLib
         public ScrollingCaptureManager(ScrollingCaptureOptions options)
         {
             Options = options;
+            SendWheel = TrySendWheelToSelection;
         }
 
         public void Dispose()
@@ -82,12 +86,13 @@ namespace ShareX.ScreenCaptureLib
             }
         }
 
-        public async Task<ScrollingCaptureStatus> StartCapture()
+        public async Task<ScrollingCaptureStatus> StartCapture(Func<Rectangle, Bitmap> captureFrame = null)
         {
             if (!IsCapturing && selectedWindow != null && !selectedRectangle.IsEmpty)
             {
                 IsCapturing = true;
                 HasContentChanged = false;
+                ScrollInputFailed = false;
                 int unchangedAttempts = 0;
                 stopRequested = false;
                 status = ScrollingCaptureStatus.Failed;
@@ -119,14 +124,11 @@ namespace ShareX.ScreenCaptureLib
                         await Task.Delay(Options.ScrollDelay);
                     }
 
-                    Screenshot screenshot = new Screenshot()
-                    {
-                        CaptureCursor = false
-                    };
+                    captureFrame ??= new Screenshot { CaptureCursor = false }.CaptureRectangle;
 
                     while (!stopRequested)
                     {
-                        lastScreenshot = screenshot.CaptureRectangle(selectedRectangle);
+                        lastScreenshot = captureFrame(selectedRectangle);
 
                         if (CompareLastTwoImages())
                         {
@@ -135,7 +137,7 @@ namespace ShareX.ScreenCaptureLib
                             lastScreenshot = null;
                             if (++unchangedAttempts < 3 && !stopRequested)
                             {
-                                SendScrollInput();
+                                if (!await SendScrollInputAsync()) break;
                                 await Task.Delay(Math.Max(Options.ScrollDelay, 300));
                                 continue;
                             }
@@ -146,7 +148,7 @@ namespace ShareX.ScreenCaptureLib
 
                         if (previousScreenshot != null) HasContentChanged = true;
                         unchangedAttempts = 0;
-                        SendScrollInput();
+                        bool sent = await SendScrollInputAsync();
 
                         Stopwatch timer = Stopwatch.StartNew();
 
@@ -165,7 +167,8 @@ namespace ShareX.ScreenCaptureLib
                             }
                         }
 
-                        if (stopRequested)
+                        // Even if the next wheel step failed, keep the frame already captured.
+                        if (!sent || stopRequested)
                         {
                             break;
                         }
@@ -198,6 +201,8 @@ namespace ShareX.ScreenCaptureLib
                 }
             }
 
+            if (ScrollInputFailed)
+                return HasContentChanged ? ScrollingCaptureStatus.PartiallySuccessful : ScrollingCaptureStatus.Failed;
             return status;
         }
 
@@ -239,17 +244,60 @@ namespace ShareX.ScreenCaptureLib
             return selected;
         }
 
-        private void SendScrollInput()
+        [DllImport("user32.dll")]
+        private static extern IntPtr WindowFromPoint(Point point);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetAncestor(IntPtr window, uint flags);
+
+        [DllImport("user32.dll")]
+        private static extern bool PostMessageW(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+
+        private bool TrySendWheelToSelection(int delta)
+        {
+            if (!selectedWindow.IsActive || GetSelectedPane() == IntPtr.Zero) return false;
+
+            // Use screen coordinates directly and avoid injecting redundant mouse moves.
+            if (!NativeMethods.GetCursorPos(out POINT cursor) || (Point)cursor != scrollPoint)
+            {
+                if (!NativeMethods.SetCursorPos(scrollPoint.X, scrollPoint.Y) ||
+                    !NativeMethods.GetCursorPos(out cursor) || (Point)cursor != scrollPoint) return false;
+            }
+            return InputHelpers.SendMouseWheel(delta);
+        }
+
+        private IntPtr GetSelectedPane()
+        {
+            if (!selectedWindow.IsHandleCreated) return IntPtr.Zero;
+            const uint GA_ROOT = 2;
+            IntPtr pane = WindowFromPoint(scrollPoint);
+            return pane != IntPtr.Zero && GetAncestor(pane, GA_ROOT) == selectedWindow.Handle ? pane : IntPtr.Zero;
+        }
+
+        private async Task<bool> SendScrollInputAsync()
         {
             if (!selectedWindow.IsActive) selectedWindow.Activate();
             switch (Options.ScrollMethod)
             {
                 case ScrollMethod.MouseWheel:
-                    // SendInput routes wheel input using the current pointer location.
-                    // Return it to the selected pane before each wheel event, including retries.
-                    if (!InputHelpers.SendMouseMove(scrollPoint) || !InputHelpers.SendMouseWheel(-120 * Options.ScrollAmount))
-                        throw new InvalidOperationException("Unable to send scrolling input to the selected window.");
-                    break;
+                    int delta = -120 * Options.ScrollAmount;
+                    if (SendWheel(delta)) return true;
+
+                    // Allow a pending foreground transition to settle without blocking StopCapture.
+                    await Task.Delay(80);
+                    if (stopRequested) return false;
+                    if (!selectedWindow.IsActive) selectedWindow.Activate();
+                    if (SendWheel(delta)) return true;
+
+                    // Recheck the target before posting. A queued message still needs
+                    // the normal frame-change checks to confirm that content moved.
+                    IntPtr pane = GetSelectedPane();
+                    int coordinates = (scrollPoint.Y << 16) | (scrollPoint.X & 0xffff);
+                    if (pane != IntPtr.Zero && PostMessageW(pane, (uint)WindowsMessages.MOUSEWHEEL,
+                        (IntPtr)(delta << 16), (IntPtr)coordinates)) return true;
+
+                    ScrollInputFailed = true;
+                    return false;
                 case ScrollMethod.DownArrow:
                     for (int i = 0; i < Options.ScrollAmount; i++) InputHelpers.SendKeyPress(VirtualKeyCode.DOWN);
                     break;
@@ -261,6 +309,7 @@ namespace ShareX.ScreenCaptureLib
                         NativeMethods.SendMessage(selectedWindow.Handle, (int)WindowsMessages.VSCROLL, (int)ScrollBarCommands.SB_LINEDOWN, 0);
                     break;
             }
+            return true;
         }
 
         private bool IsScrollReachedBottom(IntPtr handle)

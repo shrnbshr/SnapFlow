@@ -25,6 +25,8 @@ internal static class StitchingRegression
         Marshal.Copy(pixels, 0, data.Scan0, pixels.Length);
         document.UnlockBits(data);
 
+        VerifyScrollInputAsync(document).GetAwaiter().GetResult();
+
         Type managerType = typeof(ScrollingCaptureForm).Assembly.GetType("ShareX.ScreenCaptureLib.ScrollingCaptureManager")!;
         MethodInfo combine = managerType.GetMethod("CombineImagesAsync", BindingFlags.NonPublic | BindingFlags.Instance)!;
         foreach (int overlayWidth in new[] { 0, 190, 310 })
@@ -54,6 +56,44 @@ internal static class StitchingRegression
                 Console.WriteLine($"PASS: {overlayWidth}px fixed controls; complete document pixels and final step retained");
             }
             finally { result?.Dispose(); }
+        }
+    }
+
+    // No desktop input or screen reads. Drive the real capture loop with known rows.
+    private static async Task VerifyScrollInputAsync(Bitmap document)
+    {
+        using ScrollingCaptureManager manager = new(new ScrollingCaptureOptions
+        {
+            ShowRegion = false, StartDelay = 0, ScrollDelay = 0
+        });
+        const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
+        Rectangle viewport = new(0, 0, 500, 360);
+        typeof(ScrollingCaptureManager).GetField("selectedWindow", fields)!.SetValue(manager, new WindowInfo(IntPtr.Zero));
+        typeof(ScrollingCaptureManager).GetField("selectedRectangle", fields)!.SetValue(manager, viewport);
+
+        foreach (string scenario in new[] { "first", "retry", "blocked", "interrupted", "stop", "next" })
+        {
+            int offset = 0, attempts = 0;
+            manager.SendWheel = delta =>
+            {
+                if (delta != -240 || ++attempts > 10) throw new InvalidOperationException("Unexpected wheel input");
+                if (scenario == "stop") { manager.StopCapture(); return false; }
+                if (scenario == "blocked" || (scenario == "interrupted" && offset == 200) ||
+                    (scenario == "retry" && attempts == 1)) return false;
+                offset = Math.Min(400, offset + 100);
+                return true;
+            };
+            ScrollingCaptureStatus status = await manager.StartCapture(rect =>
+                document.Clone(new Rectangle(0, offset, rect.Width, rect.Height), document.PixelFormat));
+            int expectedOffset = scenario switch { "blocked" or "stop" => 0, "interrupted" => 200, _ => 400 };
+            int expectedAttempts = scenario switch { "blocked" => 2, "stop" => 1, "interrupted" => 4, "retry" => 8, _ => 7 };
+            using Bitmap expected = document.Clone(new Rectangle(0, 0, viewport.Width, viewport.Height + expectedOffset), document.PixelFormat);
+            if (manager.IsCapturing || manager.ScrollInputFailed != (scenario is "blocked" or "interrupted") ||
+                attempts != expectedAttempts || !ImageHelpers.CompareImages(expected, manager.Result) ||
+                (scenario == "blocked" && status != ScrollingCaptureStatus.Failed) ||
+                (scenario == "interrupted" && status != ScrollingCaptureStatus.PartiallySuccessful))
+                throw new InvalidOperationException($"Scroll {scenario}: {status}, attempts={attempts}, result={manager.Result?.Size}");
+            Console.WriteLine($"PASS: scroll {scenario}, {attempts} input attempts, exact {expected.Size} pixels");
         }
     }
 

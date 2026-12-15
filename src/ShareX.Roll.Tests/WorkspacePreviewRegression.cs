@@ -52,6 +52,101 @@ internal static class WorkspacePreviewRegression
         await input;
     }
 
+    internal static async Task RepeatScrollAsync(MainForm main)
+    {
+        Point cursor = Cursor.Position;
+        using Form target = new()
+        {
+            Text = "SnapFlow repeat scroll fixture", StartPosition = FormStartPosition.CenterScreen,
+            ClientSize = new Size(640, 480), TopMost = true
+        };
+        using Panel pane = new() { Dock = DockStyle.Fill };
+        target.Controls.Add(pane);
+        int offset = 0, wheelEvents = 0;
+        pane.Paint += (_, e) =>
+        {
+            for (int y = 0; y < pane.Height; y++)
+            {
+                int row = y + offset;
+                using Pen pen = new(Color.FromArgb(row % 251, row / 251, row % 179));
+                e.Graphics.DrawLine(pen, 0, y, pane.Width, y);
+            }
+        };
+        void Scroll(int delta)
+        {
+            wheelEvents++;
+            if (delta == -240) offset = Math.Min(400, offset + 100);
+            pane.Invalidate();
+        }
+        pane.MouseWheel += (_, e) => Scroll(e.Delta);
+        try
+        {
+            target.Show();
+            await Task.Delay(250);
+            Rectangle area = new(pane.PointToScreen(new Point(40, 40)), new Size(500, 360));
+            foreach (string run in new[] { "first", "restored", "retry", "fallback", "target hidden", "next" })
+            {
+                if (run is "restored" or "retry" or "fallback")
+                {
+                    NativeMethods.SendMessage(main.Handle, (int)WindowsMessages.SYSCOMMAND, 0xF020, 0);
+                    await Task.Delay(run == "restored" ? 5000 : 500);
+                    Check(NativeMethods.IsIconic(main.Handle), "preview remains minimized");
+                    NativeMethods.SendMessage(main.Handle, (int)WindowsMessages.SYSCOMMAND, 0xF120, 0);
+                    await Task.Delay(300);
+                    Check(!NativeMethods.IsIconic(main.Handle) && main.Visible, "taskbar restore shows the preview");
+                }
+                offset = wheelEvents = 0;
+                if (!target.Visible) target.Show();
+                pane.Refresh();
+                Bitmap? previous = Field<Bitmap?>(main, "result");
+                main.Controls.Find("scrollButton", true).OfType<Button>().Single().PerformClick();
+                await WaitAsync(() => Application.OpenForms.OfType<RegionCaptureForm>().Any(f => f.ShapeManager.Windows != null),
+                    "selection overlay is ready");
+                // Set the selection without dragging the user's mouse on the desktop.
+                RegionCaptureForm selector = Application.OpenForms.OfType<RegionCaptureForm>().Single();
+                selector.ShapeManager.StartRegionSelection();
+                selector.ShapeManager.CurrentShape.Rectangle = selector.RectangleToClient(area);
+                typeof(RegionCaptureForm).GetProperty("CurrentPosition")!.SetValue(selector, area.Location);
+                Check(selector.GetWindowInfo()?.Handle == target.Handle, "selection targets the test window");
+                ScrollingCaptureForm capture = Field<ScrollingCaptureForm>(main, "scrollForm");
+                ScrollingCaptureManager manager = Field<ScrollingCaptureManager>(capture, "manager");
+                Func<int, bool> sendWheel = manager.SendWheel;
+                int attempts = 0;
+                manager.SendWheel = delta =>
+                {
+                    attempts++;
+                    if (run == "fallback") return false;
+                    if (run == "retry")
+                    {
+                        if (attempts == 1) return false;
+                        Scroll(delta);
+                        return true;
+                    }
+                    if (run == "target hidden" && offset == 200)
+                    {
+                        target.Hide();
+                        return false;
+                    }
+                    return sendWheel(delta);
+                };
+                selector.CloseWindow(RegionResult.Region);
+                await WaitAsync(() => main.Visible && !Application.OpenForms.OfType<ScrollingCaptureForm>().Any(),
+                    $"capture {run} returns to the workspace", 15);
+                Bitmap image = Field<Bitmap>(main, "result");
+                Console.WriteLine($"Scroll offset={offset}, image={image?.Size}, attempts={attempts}, wheel events={wheelEvents}");
+                bool interrupted = run == "target hidden";
+                Check(offset == (interrupted ? 200 : 400) && image != null && !ReferenceEquals(previous, image) &&
+                    image.Height == area.Height + offset, $"capture {run} stitches every captured row");
+                Check(manager.ScrollInputFailed == interrupted && Field<Label>(main, "status").Text ==
+                    (interrupted ? ShareX.Roll.Localization.Strings.ScrollInputFailed : string.Empty),
+                    $"capture {run} reports the correct status");
+                if (run == "retry") Check(attempts == 8, "a transient input failure is retried once");
+                if (run == "fallback") Check(attempts == 14, "all seven wheel steps use the targeted fallback");
+            }
+        }
+        finally { Cursor.Position = cursor; }
+    }
+
     internal static async Task RunMergedAsync(MainForm main)
     {
         string output = Path.GetFullPath("artifacts/merged-capture");

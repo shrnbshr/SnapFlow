@@ -49,7 +49,8 @@ namespace ShareX.ScreenCaptureLib
         public Func<bool> SelectionAnimationsEnabled { get; set; }
 
         public ScrollingCaptureOptions Options { get; private set; }
-        public bool NoScrollDetected => !manager.IsCapturing && manager.Result != null && !manager.HasContentChanged;
+        public bool ScrollInputFailed => manager.ScrollInputFailed;
+        public bool NoScrollDetected => !manager.IsCapturing && !ScrollInputFailed && manager.Result != null && !manager.HasContentChanged;
 
         private ScrollingCaptureManager manager;
         private Point dragStartPosition;
@@ -154,7 +155,7 @@ namespace ShareX.ScreenCaptureLib
                         break;
                 }
 
-                OnPlayNotificationSound();
+                if (!ScrollInputFailed) OnPlayNotificationSound();
             }
             catch (Exception e)
             {
@@ -168,7 +169,7 @@ namespace ShareX.ScreenCaptureLib
 
             if (CaptureCompleted != null)
             {
-                if (Options.AutoUpload) UploadResult();
+                if (Options.AutoUpload && !ScrollInputFailed) UploadResult();
                 CaptureCompleted.Invoke(manager.Result);
                 return;
             }
@@ -177,7 +178,7 @@ namespace ShareX.ScreenCaptureLib
 
             this.ForceActivate();
 
-            if (Options.AutoUpload)
+            if (Options.AutoUpload && !ScrollInputFailed)
             {
                 UploadResult();
             }

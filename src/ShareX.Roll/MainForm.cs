@@ -126,7 +126,8 @@ public sealed partial class MainForm : HotkeyForm
         {
             if (image != null) SetPreview((Bitmap)image.Clone());
             else status.Text = L("CaptureFailed");
-            if (form.NoScrollDetected) status.Text = L("SingleScreenTitle");
+            if (form.ScrollInputFailed) status.Text = L("ScrollInputFailed");
+            else if (form.NoScrollDetected) status.Text = L("SingleScreenTitle");
             // Let StartCapture/SelectWindow unwind before disposing their controls and manager.
             form.BeginInvoke((Action)form.Close);
         };

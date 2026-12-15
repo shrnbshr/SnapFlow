@@ -41,6 +41,7 @@ internal static class Strings
     internal static string CaptureFailed => UiText.L("CaptureFailed");
     internal static string ScrollTitle => UiText.L("ScrollTitle");
     internal static string SingleScreenTitle => UiText.L("SingleScreenTitle");
+    internal static string ScrollInputFailed => UiText.L("ScrollInputFailed");
     internal static string SaveImage => UiText.L("SaveImage");
     internal static string OptionsReadFailed => UiText.L("OptionsReadFailed");
     internal static string OptionsSaveFailed => UiText.L("OptionsSaveFailed");

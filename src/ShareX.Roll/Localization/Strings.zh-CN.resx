@@ -57,6 +57,9 @@
   <data xml:space="preserve" name="ScrollTitle">
     <value>SnapFlow - 滚动截图</value>
   </data>
+  <data xml:space="preserve" name="ScrollInputFailed">
+    <value>滚动中断，截图可能不完整。请将目标窗口切到前台后重试。</value>
+  </data>
   <data xml:space="preserve" name="SingleScreenTitle">
     <value>SnapFlow - 未检测到滚动，仅获得一屏截图</value>
   </data>

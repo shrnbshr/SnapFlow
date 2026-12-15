@@ -57,6 +57,9 @@
   <data xml:space="preserve" name="ScrollTitle">
     <value>SnapFlow - 捲動截圖</value>
   </data>
+  <data xml:space="preserve" name="ScrollInputFailed">
+    <value>捲動中斷，截圖可能不完整。請將目標視窗切換至前景後再試。</value>
+  </data>
   <data xml:space="preserve" name="SingleScreenTitle">
     <value>SnapFlow - 未偵測到捲動，僅擷取一個畫面</value>
   </data>

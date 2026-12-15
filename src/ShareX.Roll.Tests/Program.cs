@@ -138,6 +138,7 @@ internal static class Program
                 else if (args.Contains("--editor")) await EditorRegression.RunAsync(main);
                 else if (args.Contains("--merged-capture")) await WorkspacePreviewRegression.RunMergedAsync(main);
                 else if (args.Contains("--workspace-preview")) await WorkspacePreviewRegression.RunAsync(main);
+                else if (args.Contains("--repeat-scroll")) await WorkspacePreviewRegression.RepeatScrollAsync(main);
                 else if (args.Contains("--motion-continuity")) await MotionContinuityRegression.RunAsync(main);
                 else if (args.Contains("--settings-motion-continuity")) await SettingsMotionContinuityRegression.RunAsync(main);
                 else if (args.Contains("--preview-motion-continuity")) await PreviewMotionContinuityRegression.RunAsync(main);

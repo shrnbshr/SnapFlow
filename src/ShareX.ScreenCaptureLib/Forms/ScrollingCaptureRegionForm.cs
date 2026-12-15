@@ -31,6 +31,9 @@ namespace ShareX.ScreenCaptureLib
 {
     public partial class ScrollingCaptureRegionForm : Form
     {
+        // The outline must not take focus from the window receiving scroll input.
+        protected override bool ShowWithoutActivation => true;
+
         protected override CreateParams CreateParams
         {
             get

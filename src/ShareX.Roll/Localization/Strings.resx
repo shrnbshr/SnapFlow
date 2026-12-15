@@ -57,6 +57,9 @@
   <data xml:space="preserve" name="ScrollTitle">
     <value>SnapFlow - Scrolling capture</value>
   </data>
+  <data xml:space="preserve" name="ScrollInputFailed">
+    <value>Scrolling stopped. The image may be incomplete. Bring the target window to the front and try again.</value>
+  </data>
   <data xml:space="preserve" name="SingleScreenTitle">
     <value>SnapFlow - No scrolling detected; one screen captured</value>
   </data>
