@@ -12,55 +12,22 @@
   <a href="https://github.com/shrnbshr/SnapFlow/search?l=c%23"><img src="https://img.shields.io/github/languages/top/shrnbshr/SnapFlow?style=plastic&amp;color=blue" alt="主要编程语言与占比"></a>
 </p>
 
-## 项目介绍
-
-轻量的 Windows 截图与滚动截图工具，支持区域、窗口和全屏捕获，以及长图预览、裁剪、批注与本地导出。
-
-基于 [ShareX](https://github.com/ShareX/ShareX) 的截图能力构建，使用 WinForms 和 Windows 原生窗口，提供集中的截图工作台。
-
 [下载最新版](https://github.com/shrnbshr/SnapFlow/releases/latest) · [历史版本与更新记录](https://github.com/shrnbshr/SnapFlow/releases) · [反馈问题](https://github.com/shrnbshr/SnapFlow/issues)
 
-## 软件截图
+SnapFlow 是一款专注于滚动截图的 Windows 工具。框选网页正文或应用里的列表，SnapFlow 就会自动向下滚动，对齐相邻画面的重叠部分，拼成一张长图。
 
-同一张长图，选「适合宽度」可以逐段阅读，选「适合窗口」可以查看全貌。点击截图可查看原图。
+比如这篇步道指南，第一屏只放得下标题、导语和一张湖边的照片。想把路线和出发提醒也发给朋友，只要框选一次正文，浏览器的地址栏和侧栏都可以留在框外。
 
-<table>
-  <tr>
-    <td width="50%" align="center">
-      <a href="docs/screenshots/fit-width.png"><img src="docs/screenshots/fit-width.png" alt="按窗口宽度阅读步道指南，右侧显示滚动位置"></a>
-      <br>适合宽度
-    </td>
-    <td width="50%" align="center">
-      <a href="docs/screenshots/fit-window.png"><img src="docs/screenshots/fit-window.png" alt="在一个窗口内预览完整的步道指南长图"></a>
-      <br>适合窗口
-    </td>
-  </tr>
-  <tr>
-    <td align="center">
-      <a href="docs/screenshots/editor.png"><img src="docs/screenshots/editor.png" alt="深色图像编辑器中的湖畔照片、裁剪边框和批注工具栏"></a>
-      <br>裁剪与批注
-    </td>
-    <td align="center">
-      <a href="docs/screenshots/appearance.png"><img src="docs/screenshots/appearance.png" alt="外观设置中的深色模式、透明模式和界面动画选项"></a>
-      <br>外观设置
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <a href="docs/screenshots/fit-width.png"><img src="docs/screenshots/fit-width.png" width="70%" alt="SnapFlow 窗口中放大阅读步道指南的开头"></a>
+  <a href="docs/screenshots/trail-guide.png"><img src="docs/screenshots/trail-guide.png" width="26%" alt="拼接后的完整步道指南，包含路线、三个停留点和出发提醒"></a>
+</p>
 
-## 功能
+左边是 SnapFlow 窗口，右边是[拼接后的完整长图](docs/screenshots/trail-guide.png)。在窗口里放大看清路线，点一下 **复制**，就能把整张长图按原始分辨率粘贴到聊天框。
 
-| 功能 | 说明 |
-| --- | --- |
-| 区域与窗口截图 | 拖动框选区域，或单击捕获窗口、控件 |
-| 全屏截图 | 截取整个桌面，在主窗口预览结果 |
-| 滚动截图 | 自动滚动并拼接长图，适合文章、列表等可滚动内容 |
-| 图片预览 | 缩放、拖动查看、适合窗口与适合宽度，方便阅读长截图 |
-| 裁剪与批注 | 拖动图片边界裁剪，添加文字、箭头、形状、编号、模糊或马赛克 |
-| 复制与导出 | 复制到剪贴板，或保存为 PNG、JPEG、GIF、BMP、TIFF |
-| 保存窗口默认文件夹 | 可指定每次打开保存窗口时首先进入的文件夹，重启后保留，仍需手动确认保存 |
-| 个性设置 | 自定义全局快捷键，选择浅色、深色或跟随系统，调整语言与滚动参数 |
+只想分享其中一段？设置滚动截图快捷键后，按一次开始选区，截到需要的位置再按一次就能提前结束。多截了几行，也可以在预览里打开编辑器，裁掉多余内容再复制。
 
-截图在本地处理，复制、保存和导出均使用完整分辨率的图片。
+截图和拼接都在本机完成。除了滚动截图，SnapFlow 也支持区域、窗口和全屏截图。
 
 ## 下载与运行
 
@@ -99,11 +66,18 @@
 
 ### 预览与编辑
 
+长图拼好后，先在主窗口检查开头和结尾。想看清某一段文字，点击右下角的 **适合宽度** 即可展开阅读。
+
+<p align="center">
+  <a href="docs/screenshots/fit-window.png"><img src="docs/screenshots/fit-window.png" width="47%" alt="在 SnapFlow 主窗口查看完整长图"></a>
+  <a href="docs/screenshots/editor.png"><img src="docs/screenshots/editor.png" width="51%" alt="在深色编辑器中拖动边框裁剪湖畔照片"></a>
+</p>
+
 - **预览**：使用滚轮或缩放控件调整比例，放大后可拖动查看；点击比例数字或按 `0` 恢复整图适配。
 - **阅读长图**：选择“适合宽度”，使用滚轮、滚动条或 `Page Up` / `Page Down` 上下阅读，`Home` / `End` 跳到首尾；`Ctrl + 滚轮` 调整缩放。
 - **裁剪**：点击 **编辑**，拖动图片四边或四角调整范围，按 `Enter` 确认，`Esc` 取消本次裁剪。
 - **批注**：选择文字、箭头、画笔、形状等工具，可调整颜色，并使用 `Ctrl + Z` / `Ctrl + Y` 撤销或重做。
-- **输出**：在编辑窗口复制、保存或导出；点击 **应用到预览**，将编辑结果带回主窗口。
+- **输出**：点击 **应用到预览**，将编辑结果带回主窗口。也可以直接复制，或保存为 PNG、JPEG、GIF、BMP、TIFF。
 
 ### 快捷键与设置
 
@@ -113,6 +87,10 @@
 
 在 **设置 → 外观 → 选择软件风格** 中，可以在默认风格和 Claude 风格之间切换。两种风格都支持跟随系统、浅色和深色。默认风格可在系统支持时显示毛玻璃背景，Claude 风格使用实色背景。截图内容保持不透明，外观效果不改变原图和导出图像。
 
+<p align="center">
+  <a href="docs/screenshots/appearance.png"><img src="docs/screenshots/appearance.png" width="640" alt="SnapFlow 深色模式下的外观设置"></a>
+</p>
+
 如需固定保存窗口的起始位置，可在 **设置** 中启用 **指定保存窗口的默认文件夹**，点击 **浏览…** 选择文件夹，再保存设置。临时保存到其他位置不会改变该设置，重启后仍会使用指定路径。此功能仍需手动确认保存；指定文件夹失效时会提示并回退到其他可用位置。
 
 语言支持简体中文、香港繁体中文和英文，可跟随 Windows 显示语言，也可在设置中手动选择。
@@ -120,6 +98,8 @@
 设置保存在程序目录的 `SnapFlow.preferences.json` 和 `SnapFlow.settings.json` 中。更新或迁移前可先备份这两个文件，保留自己的偏好与滚动配置；如某个版本需要额外的迁移步骤，会在对应发行说明中注明。
 
 ## 从源码构建
+
+SnapFlow 基于 [ShareX](https://github.com/ShareX/ShareX) 的截图能力构建，界面使用 WinForms 和 Windows 原生窗口。
 
 在 Windows 上安装支持项目目标框架的 .NET SDK，然后在项目根目录运行：
 
