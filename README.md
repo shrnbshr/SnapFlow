@@ -23,11 +23,10 @@ SnapFlow 是一款专注于滚动截图的 Windows 工具。框选网页正文�
 比如这篇步道指南，第一屏只放得下标题、导语和一张湖边的照片。想把路线和出发提醒也发给朋友，只要框选一次正文，浏览器的地址栏和侧栏都可以留在框外。
 
 <p align="center">
-  <a href="docs/screenshots/fit-width.png"><img src="docs/screenshots/fit-width.png" width="70%" alt="SnapFlow 窗口中放大阅读步道指南的开头"></a>
-  <a href="docs/screenshots/trail-guide.png"><img src="docs/screenshots/trail-guide.png" width="26%" alt="拼接后的完整步道指南，包含路线、三个停留点和出发提醒"></a>
+  <img src="docs/screenshots/scroll-capture.gif" width="832" alt="滚动截图演示：左侧框选步道指南并自动下滚，右侧逐段拼成长图，最后回到 SnapFlow 预览">
 </p>
 
-左边是 SnapFlow 窗口，右边是[拼接后的完整长图](docs/screenshots/trail-guide.png)。在窗口里放大看清路线，点一下 **复制**，就能把整张长图按原始分辨率粘贴到聊天框。
+动图左边演示框选和自动滚动，右边展示每一屏怎样拼成[完整长图](docs/screenshots/trail-guide.png)。截完后，在 [SnapFlow 窗口](docs/screenshots/fit-width.png)里放大看清路线，点一下 **复制**，就能把整张长图按原始分辨率粘贴到聊天框。
 
 只想分享其中一段？设置滚动截图快捷键后，按一次开始选区，截到需要的位置再按一次就能提前结束。多截了几行，也可以在预览里打开编辑器，裁掉多余内容再复制。
 
@@ -74,7 +73,7 @@ SnapFlow 是一款专注于滚动截图的 Windows 工具。框选网页正文�
 
 <p align="center">
   <a href="docs/screenshots/fit-window.png"><img src="docs/screenshots/fit-window.png" width="47%" alt="在 SnapFlow 主窗口查看完整长图"></a>
-  <a href="docs/screenshots/editor.png"><img src="docs/screenshots/editor.png" width="51%" alt="在深色编辑器中拖动边框裁剪湖畔照片"></a>
+  <a href="docs/screenshots/editor.png"><img src="docs/screenshots/editor.png" width="51%" alt="在编辑器中拖动边框裁剪湖畔照片"></a>
 </p>
 
 - **预览**：使用滚轮或缩放控件调整比例，放大后可拖动查看；点击比例数字或按 `0` 恢复整图适配。
@@ -92,7 +91,7 @@ SnapFlow 是一款专注于滚动截图的 Windows 工具。框选网页正文�
 在 **设置 → 外观 → 选择软件风格** 中，可以在默认风格和 Claude 风格之间切换。两种风格都支持跟随系统、浅色和深色。默认风格可在系统支持时显示毛玻璃背景，Claude 风格使用实色背景。截图内容保持不透明，外观效果不改变原图和导出图像。
 
 <p align="center">
-  <a href="docs/screenshots/appearance.png"><img src="docs/screenshots/appearance.png" width="640" alt="SnapFlow 深色模式下的外观设置"></a>
+  <a href="docs/screenshots/appearance.png"><img src="docs/screenshots/appearance.png" width="640" alt="SnapFlow 浅色模式下的外观设置"></a>
 </p>
 
 如需固定保存窗口的起始位置，可在 **设置** 中启用 **指定保存窗口的默认文件夹**，点击 **浏览…** 选择文件夹，再保存设置。临时保存到其他位置不会改变该设置，重启后仍会使用指定路径。此功能仍需手动确认保存；指定文件夹失效时会提示并回退到其他可用位置。
